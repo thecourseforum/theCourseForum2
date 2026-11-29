@@ -170,14 +170,14 @@ def _course_instructor_breadcrumbs(course, instructor):
     ]
 
 
-def _selected_semester(request):
-    """Semester chosen via ?semester=<SIS number>, or None for all semesters."""
+def _selected_semester(request, semester_options):
+    """Semester from semester_options chosen via ?semester=<SIS number>, else None."""
     raw = request.GET.get("semester")
     try:
         number = int(raw)
     except (TypeError, ValueError):
         return None
-    return Semester.objects.filter(number=number).first()
+    return next((s for s in semester_options if s.number == number), None)
 
 
 def _pair_semester_options(course_id, instructor_id):
@@ -199,8 +199,8 @@ def course_instructor(request, course_id, instructor_id, method="Default"):
         course_id, instructor_id
     )
 
-    selected_semester = _selected_semester(request)
-    semester_options = _pair_semester_options(course_id, instructor_id)
+    semester_options = list(_pair_semester_options(course_id, instructor_id))
+    selected_semester = _selected_semester(request, semester_options)
 
     num_reviews, num_ratings = _pair_review_counts(
         course_id, instructor_id, selected_semester

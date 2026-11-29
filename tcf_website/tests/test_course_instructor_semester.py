@@ -128,8 +128,8 @@ class CourseInstructorSemesterFilterTestCase(TestCase):
         )
 
     def test_invalid_semester_falls_back_to_all_time(self):
-        """Junk or unknown semester numbers show the all-time page."""
-        for value in ("abc", "9999", ""):
+        """Junk, unknown or non-dropdown semester numbers show the all-time page."""
+        for value in ("abc", "9999", "", str(self.hidden_only.number)):
             with self.subTest(semester=value):
                 response, data = self._get({"semester": value})
                 self.assertIsNone(response.context["selected_semester"])
