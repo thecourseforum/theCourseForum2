@@ -125,6 +125,9 @@ jobs:
       - name: djLint templates
         run: uv run --no-sync djlint tcf_website/templates --check --lint
 
+      - name: ShellCheck scripts
+        run: shellcheck --version && shellcheck scripts/*.sh
+
   ty:
     needs: changes
     if: needs.changes.outputs.succeeded-queue-run-id == ''

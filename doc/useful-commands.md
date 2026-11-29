@@ -115,9 +115,7 @@ Fetched club data is saved in
 
 ## Automation scripts
 
-These scripts are used by CI/deployment automation and generally are not run
+This script is used by deployment automation and generally is not run
 manually:
 
 - `container-startup.sh` — ECS/Gunicorn entrypoint
-- `notify-checks-result.sh` — CI result notification
-- `notify-deployment-result.sh` — deployment result notification

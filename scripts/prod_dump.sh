@@ -54,7 +54,7 @@ if [ "$latest" = false ]; then
   done
 
   failed=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" \
-    --query 'tasks[0].containers[?exitCode!=`0`].name' --output text)
+    --query "tasks[0].containers[?exitCode!=\`0\`].name" --output text)
   if [ -n "$failed" ]; then
     echo "--- ❌ Dump task failed in: $failed"
     aws ecs describe-tasks --cluster "$cluster" --tasks "$task" \
@@ -63,7 +63,7 @@ if [ "$latest" = false ]; then
   fi
 fi
 
-key=$(aws s3api list-objects-v2 --bucket "$bucket" --query 'max_by(Contents || `[]`, &LastModified).Key' --output text)
+key=$(aws s3api list-objects-v2 --bucket "$bucket" --query "max_by(Contents || \`[]\`, &LastModified).Key" --output text)
 if [ -z "$key" ] || [ "$key" = "None" ]; then
   echo "--- ❌ No dumps found in s3://$bucket"
   exit 1
