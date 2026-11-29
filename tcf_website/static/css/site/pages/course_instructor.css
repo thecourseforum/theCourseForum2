@@ -141,6 +141,15 @@
   border-radius: var(--radius-lg);
 }
 
+.semester-filter:target {
+  scroll-margin-top: calc(4rem + var(--space-6));
+}
+
+.semester-filter__select {
+  width: auto;
+  min-width: 10rem;
+}
+
 /* ===== CONTENT AREA ===== */
 
 .course-instructor-content {

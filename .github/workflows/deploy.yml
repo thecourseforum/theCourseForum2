@@ -200,7 +200,7 @@ jobs:
           IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ env.IMAGE_TAG }}
         run: |
           manifest="${RUNNER_TEMP}/static-files/staticfiles.json"
-          if ! docker run --rm --entrypoint cat "$IMAGE" /app/staticfiles/staticfiles.json | cmp -s - "$manifest"; then
+          if ! cmp -s <(docker run --rm --entrypoint cat "$IMAGE" /app/staticfiles/staticfiles.json | jq -S .) <(jq -S . "$manifest"); then
             echo "::error::Static manifest in $IMAGE does not match the collected static files"
             exit 1
           fi
