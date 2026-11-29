@@ -243,6 +243,7 @@ class Command(BaseCommand):
             # Add aggregate stats to end of array
             semester_grades.append(total_enrolled)
             semester_grades.append(average)
+            semester_grades.append(total_enrolled if average else 0)
 
         except (TypeError, ValueError) as e:
             if self.verbosity > 0:
@@ -263,25 +264,15 @@ class Command(BaseCommand):
         def add_entry(data_dict, identifier):
             # Load this semester into dictionary
             if identifier in data_dict:
-                # Average needs to be computed separately instead of incrementing
-                prev_data = data_dict[identifier]
-                prev_total_enrolled = prev_data[-2]
-                prev_average = prev_data[-1]
-
-                # If both are not zero, then update with weighted formula
-                if prev_average and average:
-                    new_average = (
-                        prev_average * prev_total_enrolled + average * total_enrolled
-                    ) / (prev_total_enrolled + total_enrolled)
-                    data_dict[identifier][-1] = new_average
-                # If only old average is zero, then set it to new average
-                elif average:
-                    data_dict[identifier][-1] = average
-                # Any situation where new average is None, do nothing to average
-                # The distribution itself can be incremented normally in all cases
-                data_dict[identifier][-2] += total_enrolled
-                for i in range(len(semester_grades) - 2):
-                    data_dict[identifier][i] += semester_grades[i]
+                data = data_dict[identifier]
+                for i in range(11):
+                    data[i] += semester_grades[i]
+                if average and total_enrolled:
+                    gpa_weight = data[12] + total_enrolled
+                    data[11] = (
+                        data[11] * data[12] + average * total_enrolled
+                    ) / gpa_weight
+                    data[12] = gpa_weight
             else:
                 data_dict[identifier] = semester_grades.copy()
 

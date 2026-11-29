@@ -139,6 +139,31 @@ class LoadGradesMissingDistribution(TestCase):
         self.assertEqual(self.cig.total_enrolled, 4)
 
 
+class LoadGradesMissingGpa(TestCase):
+    """Tests that sections without a GPA don't change the average, in any row order."""
+
+    def setUp(self):
+        setup(self)
+        CourseGrade.objects.all().delete()
+        CourseInstructorGrade.objects.all().delete()
+
+    def test_average_ignores_missing_gpa_section(self):
+        """Average weights only sections with a GPA; total counts every student."""
+        for file in ("test/missing_gpa_middle", "test/missing_gpa_last"):
+            with self.subTest(file=file):
+                CourseGrade.objects.all().delete()
+                CourseInstructorGrade.objects.all().delete()
+                management.call_command(
+                    "load_grades", file, "--suppress-tqdm", verbosity=0
+                )
+                cg = CourseGrade.objects.get()
+                cig = CourseInstructorGrade.objects.get()
+                self.assertEqual(cg.average, 3)
+                self.assertEqual(cig.average, 3)
+                self.assertEqual(cg.total_enrolled, 4)
+                self.assertEqual(cig.total_enrolled, 4)
+
+
 # ---------------------------------------------------------------------------
 # list_reviews command
 # ---------------------------------------------------------------------------
