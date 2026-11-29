@@ -26,7 +26,9 @@ Saved in `fetched/`.
 Use the same environment for fetching and loading. The bundled `web` service
 stores the CSV inside its container; the devcontainer writes to the mounted checkout.
 
-See [fetch_data.py](../tcf_website/management/commands/fetch_data.py) for more information.
+Local/dev uses `manage.py fetch_data`; prod ECS uses
+`scripts/fetch_course_csv.py` (same download helpers in
+[course_csv.py](../tcf_website/course_csv.py)).
 
 ## Loading Semester Data
 
@@ -44,13 +46,16 @@ Inside the devcontainer:
 uv run python manage.py load_semester 2026_fall
 ```
 
-In production, the daily Load course data Action (08:15 UTC) runs fetch then load
-on the Terraform-managed ECS task family `tcf-prod-load-course-data`. Manual
-Action runs require confirm=`LOAD`. From a laptop:
+In production, the daily [Load course data](../.github/workflows/load-course-data.yml)
+Action (08:15 UTC) downloads the CSV with `scripts/fetch_course_csv.py`, then
+runs `load_semester` as a one-off Fargate task (command override on the live
+prod task definition; same OIDC role and `ecs-run-task` pattern as
+[Fetch enrollment](../.github/workflows/fetch-enrollment.yml)). No dedicated
+ECS task family. Manual Action runs require confirm=`LOAD`. From a laptop:
 
 ```bash
-./scripts/ecs-load-course-data.sh
-./scripts/ecs-load-course-data.sh 2026_fall
+./scripts/ecs-run-command.sh 'set -euo pipefail; SEM=$(python scripts/fetch_course_csv.py); python manage.py load_semester "$SEM"'
+./scripts/ecs-run-command.sh 'set -euo pipefail; python scripts/fetch_course_csv.py 2026_fall; python manage.py load_semester 2026_fall'
 ```
 
 See [load_semester.py](https://github.com/thecourseforum/theCourseForum2/blob/dev/tcf_website/management/commands/load_semester.py) for more information.

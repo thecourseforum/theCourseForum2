@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 
-from tcf_website.management.commands import fetch_data as fetch_data_mod
+from tcf_website import course_csv as course_csv_mod
 from tcf_website.utils import current_semester, sis_term_code
 
 
@@ -64,8 +64,8 @@ class SisTermCodeTests(SimpleTestCase):
             dest.write_text("Mnemonic,Number\nCS,1110\n", encoding="utf-8")
 
             with (
-                patch.object(fetch_data_mod, "DEST_DIR", dest_dir),
-                patch.object(fetch_data_mod, "_raw_download", return_value=header_only),
+                patch.object(course_csv_mod, "DEST_DIR", dest_dir),
+                patch.object(course_csv_mod, "raw_download", return_value=header_only),
                 self.assertRaises(CommandError),
             ):
                 call_command("fetch_data", "2026_fall")

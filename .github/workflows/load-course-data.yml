@@ -1,9 +1,11 @@
 # Download the semester CSV from public thecourseforum/tCF-data and load it
-# into the prod DB on ECS. Replaces the old fetch-data artifact workflow.
+# into the prod DB. Same shape as fetch-enrollment.yml: OIDC role
+# tcf-github-task-runner, then ./.github/actions/ecs-run-task with a command
+# override on the live prod Django task definition. No dedicated load family,
+# no iac/ changes, no scripts/ecs-load-course-data.sh.
 #
-# Cron is 08:15 UTC so it usually starts after tCF-data's 07:30 UTC SIS job
-# (~26 minutes on a normal day). Does not invalidate cachalot.
-# Manual runs must set confirm=LOAD (prod DB reload).
+# Cron is 08:15 UTC so it usually starts after tCF-data's 07:30 UTC SIS job.
+# Manual runs require confirm=LOAD. Does not invalidate cachalot.
 name: Load course data
 
 on:
@@ -33,9 +35,7 @@ env:
   ECS_CLUSTER: tcf-prod-cluster
   ECS_SERVICE: tcf-prod-django-service
   ECS_CONTAINER_NAME: django-app
-  ECS_LOAD_TASK_FAMILY: tcf-prod-load-course-data
   ECS_LOG_GROUP: /ecs/tcf-prod-django
-  ECS_LOG_STREAM_PREFIX: django
 
 jobs:
   load:
@@ -53,10 +53,30 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout
+      - name: Build ECS command
+        id: cmd
+        env:
+          SEMESTER: ${{ inputs.semester }}
+        run: |
+          if [ -n "$SEMESTER" ] && ! [[ "$SEMESTER" =~ ^[0-9]{4}_[A-Za-z]+$ ]]; then
+            echo "semester must look like 2026_fall" >&2
+            exit 1
+          fi
+          {
+            echo "command<<EOF"
+            if [ -n "$SEMESTER" ]; then
+              printf 'set -euo pipefail; python scripts/fetch_course_csv.py %q; python manage.py load_semester %q\n' \
+                "$SEMESTER" "$SEMESTER"
+            else
+              echo 'set -euo pipefail; SEM=$(python scripts/fetch_course_csv.py); python manage.py load_semester "$SEM"'
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          sparse-checkout: .github/actions
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@cbe3b392738ccf3f987d68400dafcf4b0624a56c # v6.2.4
@@ -65,13 +85,12 @@ jobs:
           role-to-assume: arn:aws:iam::099933383052:role/tcf-github-task-runner
           allowed-account-ids: "099933383052"
 
-      - name: Fetch CSV and load semester on ECS
-        env:
-          SEMESTER: ${{ inputs.semester }}
-        run: |
-          chmod +x scripts/ecs-load-course-data.sh
-          if [ -n "$SEMESTER" ]; then
-            ./scripts/ecs-load-course-data.sh "$SEMESTER"
-          else
-            ./scripts/ecs-load-course-data.sh
-          fi
+      - name: Fetch CSV and load semester on Fargate
+        uses: ./.github/actions/ecs-run-task
+        with:
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          container: ${{ env.ECS_CONTAINER_NAME }}
+          log-group: ${{ env.ECS_LOG_GROUP }}
+          log-stream-prefix: django
+          command: ${{ steps.cmd.outputs.command }}

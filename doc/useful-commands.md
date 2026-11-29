@@ -67,15 +67,11 @@ CLI:
 ./scripts/ecs-run-command.sh python manage.py <command>
 ```
 
-Download the semester CSV from public thecourseforum/tCF-data and load it into
-the prod database (same path as the daily Load course data Action). This runs
-the Terraform-managed ECS task family `tcf-prod-load-course-data`, not
-`ecs-run-command.sh`. Manual GitHub Action runs require confirm=`LOAD`:
-
-```bash
-./scripts/ecs-load-course-data.sh
-./scripts/ecs-load-course-data.sh 2026_fall
-```
+Semester CSV load in prod is the daily Load course data Action (08:15 UTC):
+`scripts/fetch_course_csv.py` then `load_semester`, as a one-off Fargate
+command override on the live prod task definition (same pattern as Fetch
+enrollment). Manual Action runs require confirm=`LOAD`. Laptop one-liners and
+local fetch/load steps: [semester-data.md](semester-data.md).
 
 The moderation helper uses the production ECS task by default. To use it with
 the local bundled web service instead:
@@ -129,5 +125,6 @@ These scripts are used by CI/deployment automation and generally are not run
 manually:
 
 - `container-startup.sh` — ECS/Gunicorn entrypoint
+- `fetch_course_csv.py` — Load course data workflow (CSV from tCF-data)
 - `notify-checks-result.sh` — CI result notification
 - `notify-deployment-result.sh` — deployment result notification
