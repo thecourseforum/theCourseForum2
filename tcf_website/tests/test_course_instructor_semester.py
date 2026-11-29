@@ -1,7 +1,5 @@
 """Tests for the per-semester filter on the course-instructor page."""
 
-import json
-
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
 from django.urls import reverse
@@ -95,7 +93,7 @@ class CourseInstructorSemesterFilterTestCase(TestCase):
     def _get(self, params=None):
         response = self.client.get(self.url, params or {})
         self.assertEqual(response.status_code, 200)
-        return response, json.loads(response.context["data"])
+        return response, response.context["data"]
 
     def test_no_semester_shows_all_time(self):
         """Without ?semester=, grades, ratings and reviews cover every semester."""
@@ -105,6 +103,7 @@ class CourseInstructorSemesterFilterTestCase(TestCase):
         self.assertEqual(data["instructor"], 3.0)
         self.assertEqual(response.context["num_reviews"], 2)
         self.assertEqual(len(response.context["paginated_reviews"]), 2)
+        self.assertContains(response, 'id="pair-data"')
 
     def test_semester_filters_grades_ratings_and_reviews(self):
         """With ?semester=, every part of the page covers only that semester."""
