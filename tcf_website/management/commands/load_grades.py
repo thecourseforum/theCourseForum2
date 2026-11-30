@@ -9,12 +9,23 @@ import numpy as np
 import pandas as pd
 from cachalot.api import invalidate
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from tqdm import tqdm
 
-from tcf_website.models import Course, CourseGrade, CourseInstructorGrade, Instructor
+from tcf_website.models import (
+    Course,
+    CourseGrade,
+    CourseInstructorGrade,
+    CourseInstructorSemesterGrade,
+    Instructor,
+    Semester,
+)
 
 # Location of our grade data CSVs
 DATA_DIR = "tcf_website/management/commands/grade_data/csv/"
+
+# Rows per INSERT in bulk_create; keeps peak memory well under the 2 GB task limit
+BULK_CREATE_BATCH_SIZE = 1000
 
 # Grade-point weights for computing an approximate average from the breakdown.
 # Used when UVA redacts "Course GPA" but still provides distribution counts.
@@ -68,6 +79,12 @@ class Command(BaseCommand):
             for obj in Course.objects.values("id", "number", "subdepartment__mnemonic")
         }
 
+        # Dict mapping semester (year, season) to its ID in our database
+        self.semesters = {
+            (obj["year"], obj["season"]): obj["id"]
+            for obj in Semester.objects.values("id", "year", "season")
+        }
+
         # Default level of verbosity
         self.verbosity = 0
 
@@ -76,6 +93,7 @@ class Command(BaseCommand):
 
         self.course_grades = {}
         self.course_instructor_grades = {}
+        self.course_instructor_semester_grades = {}
 
     def add_arguments(self, parser):
         """Standard Django function implementation - defines command-line parameters"""
@@ -113,21 +131,23 @@ class Command(BaseCommand):
         if self.verbosity > 0:
             print("Step 1: Fetch Course and Instructor data for later use")
         semester = options["semester"]
-        if semester == "ALL_DANGEROUS":
-            # ALL_DANGEROUS removes all existing data
-            CourseGrade.objects.all().delete()
-            CourseInstructorGrade.objects.all().delete()
+        with transaction.atomic():
+            if semester == "ALL_DANGEROUS":
+                # ALL_DANGEROUS removes all existing data
+                CourseGrade.objects.all().delete()
+                CourseInstructorGrade.objects.all().delete()
+                CourseInstructorSemesterGrade.objects.all().delete()
 
-            # Loads every data CSV file in /grade_data/csv with exceptions
-            for file in sorted(os.listdir(DATA_DIR)):
-                if self.verbosity == 3:
-                    print("Loading data from", file)
-                # Ignore temp files (start with '~' on Windows, '.' otherwise) and test data
-                if file[0] not in (".", "~") and ".csv" in file:
-                    self.load_semester_file(file)
-        else:
-            self.load_semester_file(f"{semester.lower()}.csv")
-        self.load_dict_into_models()
+                # Loads every data CSV file in /grade_data/csv with exceptions
+                for file in sorted(os.listdir(DATA_DIR)):
+                    if self.verbosity == 3:
+                        print("Loading data from", file)
+                    # Ignore temp files (start with '~' on Windows, '.' otherwise) and test data
+                    if file[0] not in (".", "~") and ".csv" in file:
+                        self.load_semester_file(file)
+            else:
+                self.load_semester_file(f"{semester.lower()}.csv")
+            self.load_dict_into_models()
 
     def clean(self, df):
         """Cleans data.
@@ -138,6 +158,9 @@ class Command(BaseCommand):
 
         The only case we drop is when there is no data in any relevant column.
         """
+
+        df.rename(columns={"TermDesc": "Term Desc"}, inplace=True)
+
         df.replace("-", np.NaN, inplace=True)
 
         df.dropna(
@@ -184,12 +207,16 @@ class Command(BaseCommand):
     def load_row_into_dict(self, row):
         """
         Loads data from a given row into the global dicts
-        course_grades and course_instructor_grades
+        course_grades, course_instructor_grades, and course_instructor_semester_grades
         """
-        # Columns are processed left to right, with one exception
 
-        # 'Term Desc' column is unused because we only care about aggregate across semesters
-        # Might want to display semester-by-semester metrics too? Would have to change this
+        term_year, term_season = row["Term Desc"].split()
+        semester_id = self.semesters.get((int(term_year), term_season.upper()))
+        if semester_id is None:
+            raise ValueError(
+                f"Semester {term_year} {term_season} not found in database. "
+                "Please add it before loading grades."
+            )
 
         subdepartment = row["Subject"]
         # `Catalog Number` is handled with all other numerical data in the try block below
@@ -243,6 +270,7 @@ class Command(BaseCommand):
             # Add aggregate stats to end of array
             semester_grades.append(total_enrolled)
             semester_grades.append(average)
+            semester_grades.append(total_enrolled if average else 0)
 
         except (TypeError, ValueError) as e:
             if self.verbosity > 0:
@@ -258,42 +286,43 @@ class Command(BaseCommand):
             first_name,
             last_name,
         )
+        course_instructor_semester_identifier = (
+            subdepartment,
+            number,
+            first_name,
+            last_name,
+            semester_id,
+        )
 
         # Helper function because we basically do the same thing twice
         def add_entry(data_dict, identifier):
             # Load this semester into dictionary
             if identifier in data_dict:
-                # Average needs to be computed separately instead of incrementing
-                prev_data = data_dict[identifier]
-                prev_total_enrolled = prev_data[-2]
-                prev_average = prev_data[-1]
-
-                # If both are not zero, then update with weighted formula
-                if prev_average and average:
-                    new_average = (
-                        prev_average * prev_total_enrolled + average * total_enrolled
-                    ) / (prev_total_enrolled + total_enrolled)
-                    data_dict[identifier][-1] = new_average
-                # If only old average is zero, then set it to new average
-                elif average:
-                    data_dict[identifier][-1] = average
-                # Any situation where new average is None, do nothing to average
-                # The distribution itself can be incremented normally in all cases
-                data_dict[identifier][-2] += total_enrolled
-                for i in range(len(semester_grades) - 2):
-                    data_dict[identifier][i] += semester_grades[i]
+                data = data_dict[identifier]
+                for i in range(11):
+                    data[i] += semester_grades[i]
+                if average and total_enrolled:
+                    gpa_weight = data[12] + total_enrolled
+                    data[11] = (
+                        data[11] * data[12] + average * total_enrolled
+                    ) / gpa_weight
+                    data[12] = gpa_weight
             else:
                 data_dict[identifier] = semester_grades.copy()
 
         add_entry(self.course_grades, course_identifier)
         add_entry(self.course_instructor_grades, course_instructor_identifier)
+        add_entry(
+            self.course_instructor_semester_grades,
+            course_instructor_semester_identifier,
+        )
 
     def load_dict_into_models(self):
-        """Converts dictionaries to real instances of CourseGrade and CourseInstructorGrade.
+        """Converts dictionaries to real instances of CourseGrade, CourseInstructorGrade, and CourseInstructorSemesterGrade.
 
-        Given a course or course-instructor pair and its corresponding grade distribution,
+        Given a course, course-instructor or course-instructor-semster pair and its corresponding grade distribution,
         calculates weighted GPA average and total enrolled students and then uses all of those
-        as parameters to create new CourseGrade and CourseInstructorGrade instances.
+        as parameters to create new CourseGrade, CourseInstructorGrade, and CourseInstructorSemesterGrade instances.
         """
         if self.verbosity > 0:
             print("Step 2: Bulk-create CourseGrade instances")
@@ -306,7 +335,9 @@ class Command(BaseCommand):
             unsaved_cg_instances.append(unsaved_cg_instance)
 
         # bulk_create is much more efficient than creating them separately
-        CourseGrade.objects.bulk_create(unsaved_cg_instances)
+        CourseGrade.objects.bulk_create(
+            unsaved_cg_instances, batch_size=BULK_CREATE_BATCH_SIZE
+        )
         invalidate(CourseGrade)
         if self.verbosity > 0:
             print("Done creating CourseGrade instances")
@@ -322,16 +353,40 @@ class Command(BaseCommand):
                 **course_instructor_grade_params
             )
             unsaved_cig_instances.append(unsaved_cig_instance)
-        CourseInstructorGrade.objects.bulk_create(unsaved_cig_instances)
+        CourseInstructorGrade.objects.bulk_create(
+            unsaved_cig_instances, batch_size=BULK_CREATE_BATCH_SIZE
+        )
         invalidate(CourseInstructorGrade)
         if self.verbosity > 0:
             print("Done creating CourseInstructorGrade instances")
+            print("Step 4: Bulk-create CourseInstructorSemesterGrade instances")
 
-    def set_grade_params(self, row, is_instructor_grade):
+        # Load course_instructor_semester_grades data from dicts and create model instances
+        unsaved_cisg_instances = []
+        for row in tqdm(
+            self.course_instructor_semester_grades, disable=self.suppress_tqdm
+        ):
+            course_instructor_semester_grade_params = self.set_grade_params(
+                row, is_instructor_grade=True, is_semester_grade=True
+            )
+            unsaved_cisg_instance = CourseInstructorSemesterGrade(
+                **course_instructor_semester_grade_params
+            )
+            unsaved_cisg_instances.append(unsaved_cisg_instance)
+        CourseInstructorSemesterGrade.objects.bulk_create(
+            unsaved_cisg_instances, batch_size=BULK_CREATE_BATCH_SIZE
+        )
+        invalidate(CourseInstructorSemesterGrade)
+        if self.verbosity > 0:
+            print("Done creating CourseInstructorSemesterGrade instances")
+
+    def set_grade_params(self, row, is_instructor_grade, is_semester_grade=False):
         """Creates dict of params to be used as parameters
-        in creating CourseGrade/CourseInstructorGrade instances.
+        in creating CourseGrade/CourseInstructorGrade/CourseInstructorSemesterGrade instances.
         Helper function for load_dict_into_models()"""
-        if is_instructor_grade:
+        if is_semester_grade:
+            data = self.course_instructor_semester_grades[row]
+        elif is_instructor_grade:
             data = self.course_instructor_grades[row]
         else:
             data = self.course_grades[row]
@@ -365,6 +420,9 @@ class Command(BaseCommand):
             "average": average,
         }
 
-        if is_instructor_grade:
+        if is_semester_grade:
+            course_grade_params["instructor_id"] = self.instructors.get(row[2:4])
+            course_grade_params["semester_id"] = row[4]
+        elif is_instructor_grade:
             course_grade_params["instructor_id"] = self.instructors.get(row[2:])
         return course_grade_params

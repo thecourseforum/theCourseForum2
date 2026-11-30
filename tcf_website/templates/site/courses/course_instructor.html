@@ -54,6 +54,28 @@
                 </div>
                 <div class="instructor-row__meta">
                     <span class="semester-badge">Last taught: {{ semester_last_taught }}</span>
+                    {% if semester_options %}
+                        <form method="get" class="semester-filter" id="semester-filter">
+                            <label for="semester-select" class="sr-only">Filter by semester</label>
+                            <select name="semester"
+                                    id="semester-select"
+                                    class="select semester-filter__select">
+                                <option value="">All semesters</option>
+                                {% for semester in semester_options %}
+                                    <option value="{{ semester.number }}"
+                                            {% if semester == selected_semester %}selected{% endif %}>
+                                        {{ semester }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            {% if sort_method and sort_method != "Default" %}
+                                <input type="hidden" name="sort" value="{{ sort_method }}">
+                            {% endif %}
+                            <noscript>
+                                <button type="submit" class="btn-sm btn-outline">Apply</button>
+                            </noscript>
+                        </form>
+                    {% endif %}
                     {% if show_schedule_add %}
                         {% include "site/courses/components/_schedule_add_button.html" with course=course button_id="addToScheduleBtn" %}
                     {% endif %}
@@ -389,21 +411,122 @@
     </div>
 {% endblock content %}
 {% block scripts %}
+    {{ data|json_script:"pair-data" }}
     <script src="{% static 'js/site/review/review_votes.js' %}"></script>
     <script src="{% static 'js/site/review/reviews_sort_fetch.js' %}"></script>
+    <script src="{% static 'js/site/courses/semester_filter_fetch.js' %}"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1"></script>
     <script>
-if (window.TcfReviewsSortFetch) {
-  window.TcfReviewsSortFetch.init({
-    sortSelectId: 'review-sort',
-    resultsId: 'reviews-results',
-    hash: 'reviews',
+function initReviewsSort() {
+  if (window.TcfReviewsSortFetch) {
+    window.TcfReviewsSortFetch.init({
+      sortSelectId: 'review-sort',
+      resultsId: 'reviews-results',
+      hash: 'reviews',
+    });
+  }
+}
+initReviewsSort();
+
+const valueTones = ['success', 'warning', 'danger'];
+
+function resetValue(el, prefix) {
+  el.textContent = '—';
+  valueTones.forEach(tone => el.classList.remove(`${prefix}--${tone}`));
+  el.classList.add(`${prefix}--muted`);
+}
+
+function setValue(el, prefix, text, tone) {
+  el.textContent = text;
+  el.classList.remove(`${prefix}--muted`);
+  if (tone) el.classList.add(`${prefix}--${tone}`);
+}
+
+const gradeKeys = ['a_plus', 'a', 'a_minus', 'b_plus', 'b', 'b_minus', 'c_plus', 'c', 'c_minus', 'dfw'];
+const gradeLabels = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'DFW'];
+let gradeValues = [];
+let totalGrades = 0;
+let chart = null;
+
+const sliceLabelPlugin = {
+  id: 'sliceLabels',
+  afterDraw(chart) {
+    if (chart.config.type !== 'pie') return;
+    const ctx2 = chart.ctx;
+    const meta = chart.getDatasetMeta(0);
+    ctx2.save();
+    ctx2.font = 'bold 11px Inter, sans-serif';
+    ctx2.textAlign = 'center';
+    ctx2.textBaseline = 'middle';
+    meta.data.forEach((arc, i) => {
+      const pct = gradeValues[i] / totalGrades;
+      if (pct < 0.06) return;
+      const midAngle = (arc.startAngle + arc.endAngle) / 2;
+      const r = (arc.innerRadius + arc.outerRadius) / 2;
+      const x = arc.x + Math.cos(midAngle) * r;
+      const y = arc.y + Math.sin(midAngle) * r;
+      // Use white text on dark slices, dark text on light slices
+      const darkSlices = [0, 1, 8, 9]; // deep blue (A+, A) and deep orange (C-, DFW)
+      ctx2.fillStyle = darkSlices.includes(i) ? '#fff' : '#1c1917';
+      ctx2.fillText(gradeLabels[i], x, y);
+    });
+    ctx2.restore();
+  }
+};
+
+const gradeColors = [
+  '#1d4ed8', '#3b82f6', '#60a5fa',  // A+, A, A-  (deep → light blue)
+  '#93c5fd',                          // B+          (lightest blue)
+  '#fed7aa', '#fdba74',               // B, B-       (light → medium orange)
+  '#fb923c', '#f97316',               // C+, C       (vivid orange)
+  '#ea580c', '#9a3412'                // C-, DFW     (dark orange → rust)
+];
+
+function buildChartConfig(type) {
+  return {
+    type: type,
+    data: {
+      labels: gradeLabels,
+      datasets: [{
+        data: gradeValues,
+        backgroundColor: gradeColors,
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        y: { display: type === 'bar', beginAtZero: true },
+        x: { display: type === 'bar' }
+      }
+    },
+    plugins: type === 'pie' ? [sliceLabelPlugin] : []
+  };
+}
+
+const canvas = document.getElementById('gradesChart');
+const chartContainer = document.querySelector('.grades-panel__chart-container');
+const gradesEmpty = document.getElementById('grades-empty');
+const chartToggle = document.querySelector('.grades-panel__toggle');
+const toggleBtn = document.getElementById('toggle-chart-type');
+
+if (toggleBtn) {
+  toggleBtn.addEventListener('click', () => {
+    if (!chart) return;
+    const newType = chart.config.type === 'pie' ? 'bar' : 'pie';
+    chart.destroy();
+    chart = new Chart(canvas.getContext('2d'), buildChartConfig(newType));
+    toggleBtn.textContent = newType === 'pie' ? 'Bar' : 'Pie';
+    localStorage.setItem('chartType', newType);
   });
 }
 
 // Load ratings data and grades
-const data = JSON.parse('{{ data|escapejs }}');
-if (data) {
+function renderPairData(data) {
   const averageGpaValue = document.getElementById('average-gpa-value');
   const gradeSampleSize = document.getElementById('grade-sample-size');
   if (averageGpaValue) {
@@ -419,37 +542,33 @@ if (data) {
 
   const avgGpaBig = document.getElementById('avg-gpa-big');
   if (avgGpaBig) {
+    resetValue(avgGpaBig, 'stats-card__value');
     if (data.average_gpa !== null && data.average_gpa !== undefined) {
       const gpa = Number(data.average_gpa);
-      avgGpaBig.textContent = gpa.toFixed(2);
-      avgGpaBig.classList.remove('stats-card__value--muted');
-      if (gpa >= 3.7) avgGpaBig.classList.add('stats-card__value--success');
-      else if (gpa >= 3.4) avgGpaBig.classList.add('stats-card__value--warning');
-      else avgGpaBig.classList.add('stats-card__value--danger');
+      const tone = gpa >= 3.7 ? 'success' : gpa >= 3.4 ? 'warning' : 'danger';
+      setValue(avgGpaBig, 'stats-card__value', gpa.toFixed(2), tone);
     }
   }
 
   // Big summary numbers
-  if (data.instructor !== null && data.instructor !== undefined) {
-    const avgRating = (Number(data.instructor) + Number(data.enjoyability) + Number(data.recommendability)) / 3;
-    const avgRatingEl = document.getElementById('avg-rating-big');
-    if (avgRatingEl) {
-      avgRatingEl.textContent = avgRating.toFixed(2);
-      avgRatingEl.classList.remove('stats-card__value--muted');
-      if (avgRating >= 4) avgRatingEl.classList.add('stats-card__value--success');
-      else if (avgRating >= 3) avgRatingEl.classList.add('stats-card__value--warning');
-      else avgRatingEl.classList.add('stats-card__value--danger');
+  const avgRatingEl = document.getElementById('avg-rating-big');
+  if (avgRatingEl) {
+    resetValue(avgRatingEl, 'stats-card__value');
+    if (data.instructor !== null && data.instructor !== undefined) {
+      const avgRating = (Number(data.instructor) + Number(data.enjoyability) + Number(data.recommendability)) / 3;
+      const tone = avgRating >= 4 ? 'success' : avgRating >= 3 ? 'warning' : 'danger';
+      setValue(avgRatingEl, 'stats-card__value', avgRating.toFixed(2), tone);
     }
   }
 
   const avgDifficultyEl = document.getElementById('avg-difficulty-big');
-  if (avgDifficultyEl && data.difficulty !== null && data.difficulty !== undefined) {
-    const d = Number(data.difficulty);
-    avgDifficultyEl.textContent = d.toFixed(1);
-    avgDifficultyEl.classList.remove('stats-card__value--muted');
-    if (d <= 2.5) avgDifficultyEl.classList.add('stats-card__value--success');
-    else if (d <= 3.5) avgDifficultyEl.classList.add('stats-card__value--warning');
-    else avgDifficultyEl.classList.add('stats-card__value--danger');
+  if (avgDifficultyEl) {
+    resetValue(avgDifficultyEl, 'stats-card__value');
+    if (data.difficulty !== null && data.difficulty !== undefined) {
+      const d = Number(data.difficulty);
+      const tone = d <= 2.5 ? 'success' : d <= 3.5 ? 'warning' : 'danger';
+      setValue(avgDifficultyEl, 'stats-card__value', d.toFixed(1), tone);
+    }
   }
 
   // Ratings Bars
@@ -459,20 +578,20 @@ if (data) {
     { key: 'difficulty', bar: '.difficulty-bar', num: '.difficulty-num' },
     { key: 'recommendability', bar: '.recommend-bar', num: '.recommend-num' },
   ];
-  
-  ratings.forEach(({ key, bar, num }) => {
-    if (data[key] === null || data[key] === undefined) return;
-    const value = Number(data[key]);
 
+  ratings.forEach(({ key, bar, num }) => {
     const barEl = document.querySelector(bar);
     const numEl = document.querySelector(num);
     if (!barEl || !numEl) {
       return;
     }
+    barEl.style.width = '';
+    resetValue(numEl, 'rating-row__value');
+    if (data[key] === null || data[key] === undefined) return;
+    const value = Number(data[key]);
 
     barEl.style.width = Math.max(0, Math.min(100, (value / 5) * 100)) + '%';
-    numEl.textContent = value.toFixed(1);
-    numEl.classList.remove('rating-row__value--muted');
+    setValue(numEl, 'rating-row__value', value.toFixed(1));
   });
 
   const workloadRows = [
@@ -484,124 +603,75 @@ if (data) {
   const totalHours = Number(data.hours);
 
   workloadRows.forEach(({ key, bar, num }) => {
-    if (data[key] === null || data[key] === undefined) return;
-    const value = Number(data[key]);
-
     const barEl = document.querySelector(bar);
     const numEl = document.querySelector(num);
     if (!barEl || !numEl) {
       return;
     }
+    barEl.style.width = '';
+    resetValue(numEl, 'rating-row__value');
+    if (data[key] === null || data[key] === undefined) return;
+    const value = Number(data[key]);
 
     if (Number.isFinite(totalHours) && totalHours > 0) {
       barEl.style.width = Math.max(0, Math.min(100, (value / totalHours) * 100)) + '%';
     }
-    numEl.textContent = value.toFixed(1);
-    numEl.classList.remove('rating-row__value--muted');
+    setValue(numEl, 'rating-row__value', value.toFixed(1));
   });
 
   const totalHoursNumEl = document.querySelector('.total-hours-num');
-  if (totalHoursNumEl && data.hours !== null && data.hours !== undefined) {
-    const h = Number(data.hours);
-    totalHoursNumEl.textContent = h.toFixed(1);
-    totalHoursNumEl.classList.remove('rating-row__value--muted');
-    if (h <= 3) totalHoursNumEl.classList.add('rating-row__value--success');
-    else if (h <= 5) totalHoursNumEl.classList.add('rating-row__value--warning');
-    else totalHoursNumEl.classList.add('rating-row__value--danger');
+  if (totalHoursNumEl) {
+    resetValue(totalHoursNumEl, 'rating-row__value');
+    if (data.hours !== null && data.hours !== undefined) {
+      const h = Number(data.hours);
+      const tone = h <= 3 ? 'success' : h <= 5 ? 'warning' : 'danger';
+      setValue(totalHoursNumEl, 'rating-row__value', h.toFixed(1), tone);
+    }
   }
 
   // Grades Chart
-  const gradeKeys = ['a_plus', 'a', 'a_minus', 'b_plus', 'b', 'b_minus', 'c_plus', 'c', 'c_minus', 'dfw'];
-  const gradeLabels = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'DFW'];
-  const gradeValues = gradeKeys.map(k => data[k] || 0);
-  const totalGrades = gradeValues.reduce((a, b) => a + b, 0);
+  gradeValues = gradeKeys.map(k => data[k] || 0);
+  totalGrades = gradeValues.reduce((a, b) => a + b, 0);
 
-  const sliceLabelPlugin = {
-    id: 'sliceLabels',
-    afterDraw(chart) {
-      if (chart.config.type !== 'pie') return;
-      const ctx2 = chart.ctx;
-      const meta = chart.getDatasetMeta(0);
-      ctx2.save();
-      ctx2.font = 'bold 11px Inter, sans-serif';
-      ctx2.textAlign = 'center';
-      ctx2.textBaseline = 'middle';
-      meta.data.forEach((arc, i) => {
-        const pct = gradeValues[i] / totalGrades;
-        if (pct < 0.06) return;
-        const midAngle = (arc.startAngle + arc.endAngle) / 2;
-        const r = (arc.innerRadius + arc.outerRadius) / 2;
-        const x = arc.x + Math.cos(midAngle) * r;
-        const y = arc.y + Math.sin(midAngle) * r;
-        // Use white text on dark slices, dark text on light slices
-        const darkSlices = [0, 1, 8, 9]; // deep blue (A+, A) and deep orange (C-, DFW)
-        ctx2.fillStyle = darkSlices.includes(i) ? '#fff' : '#1c1917';
-        ctx2.fillText(gradeLabels[i], x, y);
-      });
-      ctx2.restore();
-    }
-  };
-
-  const gradeColors = [
-    '#1d4ed8', '#3b82f6', '#60a5fa',  // A+, A, A-  (deep → light blue)
-    '#93c5fd',                          // B+          (lightest blue)
-    '#fed7aa', '#fdba74',               // B, B-       (light → medium orange)
-    '#fb923c', '#f97316',               // C+, C       (vivid orange)
-    '#ea580c', '#9a3412'                // C-, DFW     (dark orange → rust)
-  ];
-
-  function buildChartConfig(type) {
-    return {
-      type: type,
-      data: {
-        labels: gradeLabels,
-        datasets: [{
-          data: gradeValues,
-          backgroundColor: gradeColors,
-          borderWidth: 0
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false }
-        },
-        scales: {
-          y: { display: type === 'bar', beginAtZero: true },
-          x: { display: type === 'bar' }
-        }
-      },
-      plugins: type === 'pie' ? [sliceLabelPlugin] : []
-    };
+  if (chart) {
+    chart.destroy();
+    chart = null;
   }
 
   if (totalGrades > 0) {
-    const ctx = document.getElementById('gradesChart').getContext('2d');
-    let chartType = localStorage.getItem('chartType') || 'pie';
-    const toggleBtn = document.getElementById('toggle-chart-type');
+    canvas.style.display = '';
+    chartContainer.style.height = '';
+    gradesEmpty.classList.remove('grades-panel__empty--visible');
+    if (chartToggle) chartToggle.style.display = '';
+
+    const chartType = localStorage.getItem('chartType') || 'pie';
     if (toggleBtn) {
       toggleBtn.textContent = chartType === 'pie' ? 'Bar' : 'Pie';
     }
-
-    let chart = new Chart(ctx, buildChartConfig(chartType));
-
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', () => {
-        const newType = chart.config.type === 'pie' ? 'bar' : 'pie';
-        chart.destroy();
-        chart = new Chart(ctx, buildChartConfig(newType));
-        toggleBtn.textContent = newType === 'pie' ? 'Bar' : 'Pie';
-        localStorage.setItem('chartType', newType);
-      });
-    }
+    chart = new Chart(canvas.getContext('2d'), buildChartConfig(chartType));
   } else {
-    document.getElementById('gradesChart').style.display = 'none';
-    document.querySelector('.grades-panel__chart-container').style.height = 'auto';
-    document.getElementById('grades-empty').classList.add('grades-panel__empty--visible');
-    const toggle = document.querySelector('.grades-panel__toggle');
-    if (toggle) toggle.style.display = 'none';
+    canvas.style.display = 'none';
+    chartContainer.style.height = 'auto';
+    gradesEmpty.classList.add('grades-panel__empty--visible');
+    if (chartToggle) chartToggle.style.display = 'none';
   }
+}
+
+renderPairData(JSON.parse(document.getElementById('pair-data').textContent));
+
+if (window.TcfSemesterFilterFetch) {
+  window.TcfSemesterFilterFetch.init({
+    selectId: 'semester-select',
+    dataId: 'pair-data',
+    swapIds: ['reviews'],
+    onData: renderPairData,
+    onSwap: () => {
+      initReviewsSort();
+      if (window.reviewVotes && typeof window.reviewVotes.init === 'function') {
+        window.reviewVotes.init();
+      }
+    },
+  });
 }
     </script>
     {% include "site/common/components/_record_recent_browse.html" with recent_kind="course" %}

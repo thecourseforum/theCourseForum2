@@ -10,6 +10,7 @@ Scripts live under feature folders plus `lib/` for shared utilities. Paths are r
 | `schedule/` | `schedule_grid_refresh.js`, `schedule_builder.js`, `schedule_flow_modal.js` |
 | `review/` | `review_votes.js`, `review_cascade.js`, `reviews_sort_fetch.js` |
 | `browse/` | `browse_live_results.js` |
+| `courses/` | `semester_filter_fetch.js` |
 
 ## Global load order (from `templates/site/common/base.html`)
 
