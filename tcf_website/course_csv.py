@@ -44,7 +44,9 @@ def redact_repo_url(repo_url: str) -> str:
 
 def resolve_repo_settings() -> tuple[str, str]:
     """Return ``(repo_url, branch)`` from env or defaults."""
-    repo_url = os.environ.get("COURSE_DATA_REPO_URL", "").strip() or COURSE_DATA_REPO_URL
+    repo_url = (
+        os.environ.get("COURSE_DATA_REPO_URL", "").strip() or COURSE_DATA_REPO_URL
+    )
     branch = (
         os.environ.get("COURSE_DATA_REPO_BRANCH", "").strip() or COURSE_DATA_REPO_BRANCH
     )
@@ -102,9 +104,7 @@ def download_semester_csv(semester: str, *, user_agent: str) -> tuple[Path, str,
     DEST_DIR.mkdir(exist_ok=True)
     dest = DEST_DIR / filename
     # Unique per run so overlapping fetches cannot clobber each other's payload.
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{filename}.", suffix=".tmp", dir=DEST_DIR
-    )
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{filename}.", suffix=".tmp", dir=DEST_DIR)
     os.close(fd)
     tmp = Path(tmp_name)
     try:
