@@ -104,12 +104,81 @@ class ReviewStatsSignalTests(TestCase):
         # course2 originally had review3 + review4; now also review1.
         self.assertEqual(new_stats.review_count, 3)
 
+    def test_read_through_same_instance_not_stale_after_change(self):
+        """A later read through the same Course instance reflects a review change.
+
+        ``Course.stats`` is a reverse one-to-one relation Django caches on the
+        instance. The stored read path must query fresh, or a review edit (applied
+        to the DB row via signals) would stay masked by the cached row for the life
+        of that instance (regression for the issue #982 denormalization).
+        """
+        # Prime the read path so any cached relation is populated on self.course.
+        self.assertAlmostEqual(
+            self.course.average_difficulty(),
+            (self.review1.difficulty + self.review2.difficulty) / 2,
+            places=4,
+        )
+        # Hiding review1 drops it from the aggregate; the signal updates the row.
+        self.review1.hidden = True
+        self.review1.save()
+        # Same instance must now see the recomputed average, not the stale cache.
+        self.assertAlmostEqual(
+            self.course.average_difficulty(), self.review2.difficulty, places=4
+        )
+        self.assertAlmostEqual(
+            self.course.average_rating(), self.review2.average(), places=4
+        )
+
 
 class RecomputeReviewStatsCommandTests(TestCase):
     """The backfill command rebuilds all stats from existing reviews."""
 
+    # Review field -> the stored stats column it is averaged into. Defined here
+    # independently of the production mapping so a wrong aggregate-to-column
+    # mapping in the source would be caught rather than mirrored.
+    _STAT_FIELD_MAP = {
+        "instructor_rating": "average_instructor_rating",
+        "difficulty": "average_difficulty",
+        "recommendability": "average_recommendability",
+        "enjoyability": "average_enjoyability",
+        "hours_per_week": "average_hours_per_week",
+        "amount_reading": "average_amount_reading",
+        "amount_writing": "average_amount_writing",
+        "amount_group": "average_amount_group",
+        "amount_homework": "average_amount_homework",
+    }
+
     def setUp(self):
         setup(self)
+
+    def _assert_stats_row_matches(self, stats, reviews):
+        """Every stored column on ``stats`` equals an independent aggregate of ``reviews``.
+
+        Checks ``review_count`` and every average field, so an incorrect count,
+        average, or field mapping fails. ``None`` averages (no non-null values)
+        are matched against ``None``, mirroring Django's ``Avg`` semantics.
+        """
+        reviews = list(reviews)
+        self.assertEqual(stats.review_count, len(reviews))
+        for review_field, stat_column in self._STAT_FIELD_MAP.items():
+            values = [
+                getattr(r, review_field)
+                for r in reviews
+                if getattr(r, review_field) is not None
+            ]
+            expected = sum(values) / len(values) if values else None
+            actual = getattr(stats, stat_column)
+            if expected is None:
+                self.assertIsNone(
+                    actual, msg=f"{stat_column} should be None (no values)"
+                )
+            else:
+                self.assertAlmostEqual(
+                    actual,
+                    expected,
+                    places=4,
+                    msg=f"{stat_column} should average review.{review_field}",
+                )
 
     def test_backfill_matches_signal_maintained_state(self):
         """After wiping and re-running the command, stats match live aggregates."""
@@ -142,3 +211,35 @@ class RecomputeReviewStatsCommandTests(TestCase):
             .values_list("course_id", "instructor_id")
         )
         self.assertEqual(CourseInstructorStats.objects.count(), len(pairs))
+
+    def test_backfill_rows_match_independent_aggregates(self):
+        """Every backfilled row matches independently computed counts and averages.
+
+        Compares complete rows (not just one field) for both backfill paths: the
+        course rollup keyed by course, and the pair rollup keyed by
+        ``(course, instructor)``. The fixture uses distinct per-field review values,
+        so a wrong aggregate-to-column mapping produces a different expected value
+        and fails here.
+        """
+        CourseStats.objects.all().delete()
+        CourseInstructorStats.objects.all().delete()
+        call_command("recompute_review_stats")
+
+        # Course-level rollup: one row per course, across all instructors.
+        course_rows = CourseStats.objects.all()
+        self.assertTrue(course_rows.exists())
+        for stats in course_rows:
+            self._assert_stats_row_matches(
+                stats, Review.objects.filter(course=stats.course, hidden=False)
+            )
+
+        # Pair-level rollup: one row per (course, instructor).
+        pair_rows = CourseInstructorStats.objects.all()
+        self.assertTrue(pair_rows.exists())
+        for stats in pair_rows:
+            self._assert_stats_row_matches(
+                stats,
+                Review.objects.filter(
+                    course=stats.course, instructor=stats.instructor, hidden=False
+                ),
+            )

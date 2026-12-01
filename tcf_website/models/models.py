@@ -744,11 +744,13 @@ class Course(models.Model):
         Denormalized review aggregates (issue #982). Missing rows mean either the
         course has no non-hidden reviews or the backfill hasn't run yet; callers
         fall back to live aggregation in that case.
+
+        Queries fresh each call rather than returning the cached ``self.stats``
+        reverse relation: Django caches that related object on the instance, so a
+        review change (which updates the row via signals) would otherwise stay
+        invisible to a later read through the same ``Course`` instance.
         """
-        try:
-            return self.stats
-        except CourseStats.DoesNotExist:
-            return None
+        return CourseStats.objects.filter(course=self).first()
 
     def _live_average_rating(self):
         """Aggregate composite rating directly from reviews (fallback path)."""
