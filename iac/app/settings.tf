@@ -7,7 +7,7 @@ locals {
       alb_access_logs_enabled = false
       rds_logs_enabled        = false
       vpc_flow_logs_enabled   = false
-      container_insights      = "enabled"
+      container_insights      = "disabled"
       database_insights_mode  = "standard"
       canary_enabled          = false
     }

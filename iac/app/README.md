@@ -69,7 +69,7 @@ collide, and pages rendered by the previous task keep working during a rollout.
 | `alb_access_logs_enabled` | `false` | `true` |
 | `rds_logs_enabled` | `false` | `true` |
 | `vpc_flow_logs_enabled` | `false` | `false` |
-| `container_insights` | `enabled` | `enhanced` |
+| `container_insights` | `disabled` | `enhanced` |
 | `database_insights_mode` | `standard` | `advanced` |
 | `canary_enabled` | `false` | `true` |
 
