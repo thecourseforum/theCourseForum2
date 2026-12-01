@@ -67,7 +67,7 @@ _ecs_command() {
 
 _run_cmd() {
     if [[ "$USE_DOCKER" == "1" ]]; then
-        docker exec -it tcf_django python manage.py "$@"
+        docker compose --profile full exec web python manage.py "$@"
     else
         _ecs_command "$@"
     fi
@@ -77,7 +77,7 @@ _run_cmd_capture() {
     [[ -n "$CAPTURED_FILE" ]] && rm -f "$CAPTURED_FILE"
     CAPTURED_FILE="$(mktemp)"
     if [[ "$USE_DOCKER" == "1" ]]; then
-        docker exec tcf_django python manage.py "$@" > "$CAPTURED_FILE" 2>&1
+        docker compose --profile full exec -T web python manage.py "$@" > "$CAPTURED_FILE" 2>&1
     else
         _ecs_command "$@" > "$CAPTURED_FILE" 2>&1 || true
     fi
@@ -118,7 +118,7 @@ print_review_table() {
     printf "  %-4s %-20s %-28s %-8s %s\n" "----" "--------------------" "----------------------------" "--------" "------------------------"
     local i=1
     for line in "${REVIEW_LINES[@]}"; do
-        IFS='|' read -r _ rid name email hidden excerpt <<< "$line"
+        IFS='|' read -r _ _ name email hidden excerpt <<< "$line"
         local status="visible"
         [[ "$hidden" == "True" ]] && status="HIDDEN"
         name="${name:0:20}"
@@ -207,7 +207,7 @@ main() {
             continue
         fi
 
-        local chosen_line="${REVIEW_LINES[$((selection-1))]}"
+        local chosen_line="${REVIEW_LINES[selection-1]}"
         IFS='|' read -r _ review_id name email hidden _ <<< "$chosen_line"
 
         echo ""
@@ -251,7 +251,7 @@ main() {
                     _display_captured
                     continue
                 fi
-                REVIEW_LINES[$((selection-1))]="${chosen_line/|False|/|True|}"
+                REVIEW_LINES[selection-1]="${chosen_line/|False|/|True|}"
                 echo ""
                 echo "Review $review_id is now hidden."
                 ;;
@@ -277,7 +277,7 @@ main() {
                     _display_captured
                     continue
                 fi
-                REVIEW_LINES[$((selection-1))]="${chosen_line/|True|/|False|}"
+                REVIEW_LINES[selection-1]="${chosen_line/|True|/|False|}"
                 echo ""
                 echo "Review $review_id is now visible."
                 ;;

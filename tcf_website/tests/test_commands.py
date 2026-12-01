@@ -5,11 +5,26 @@ from io import StringIO
 from django.core import management
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
-from tcf_website.models import CourseGrade, CourseInstructorGrade
+from tcf_website.management.commands.sort_team_info import sort_team_info
+from tcf_website.models import (
+    CourseGrade,
+    CourseInstructorGrade,
+    CourseInstructorSemesterGrade,
+    Semester,
+)
 
 from .test_utils import setup
+
+
+def create_grade_semesters():
+    """Create the semesters referenced by the test CSVs. load_grades raises if a
+    row's term has no matching Semester."""
+    Semester.objects.create(year=2009, season="FALL", number=1098)
+    Semester.objects.create(year=2023, season="SPRING", number=1232)
+    # 1238 is already taken by setup()'s incomplete_semester, so use a stand-in
+    Semester.objects.create(year=2023, season="FALL", number=12380)
 
 
 class LoadGradesTestCase(TestCase):
@@ -23,18 +38,29 @@ class LoadGradesTestCase(TestCase):
         # Clearing is required to pass tests
         CourseGrade.objects.all().delete()
         CourseInstructorGrade.objects.all().delete()
+        create_grade_semesters()
         management.call_command(
             "load_grades", "test/test_data", "--suppress-tqdm", verbosity=0
         )
         cls.cg = CourseGrade.objects.first()
         cls.cig = CourseInstructorGrade.objects.first()
+        cls.cisg = CourseInstructorSemesterGrade.objects.first()
 
     def test_no_duplicates(self):
-        """Make sure only one instance of CourseGrade and CourseInstructorGrade were created.
+        """Make sure only one instance of CourseGrade, CourseInstructorGrade and
+        CourseInstructorSemesterGrade were created.
         In particular, make sure that the blank row does *not* have an object created for it.
         """
         self.assertEqual(CourseGrade.objects.count(), 1)
         self.assertEqual(CourseInstructorGrade.objects.count(), 1)
+        self.assertEqual(CourseInstructorSemesterGrade.objects.count(), 1)
+
+    def test_correct_semester(self):
+        """Make sure the three sections were combined under 2009 Fall"""
+        self.assertEqual(self.cisg.course, self.cig.course)
+        self.assertEqual(self.cisg.instructor, self.cig.instructor)
+        self.assertEqual(self.cisg.semester.year, 2009)
+        self.assertEqual(self.cisg.semester.season, "FALL")
 
     def test_correct_course(self):
         """Make sure the course for both is CS 1420"""
@@ -48,11 +74,13 @@ class LoadGradesTestCase(TestCase):
         """Check valid total_enrolled"""
         self.assertEqual(self.cg.total_enrolled, 24)
         self.assertEqual(self.cig.total_enrolled, 24)
+        self.assertEqual(self.cisg.total_enrolled, 24)
 
     def test_correct_distribution(self):
         """Make sure both instances match expected values"""
         self.assert_correct_data(self.cg)
         self.assert_correct_data(self.cig)
+        self.assert_correct_data(self.cisg)
 
     def assert_correct_data(self, model):
         """Helper function. Checks model's data against expected values from
@@ -96,6 +124,7 @@ class LoadGradesMissingAggregate(TestCase):
         setup(cls)
         CourseGrade.objects.all().delete()
         CourseInstructorGrade.objects.all().delete()
+        create_grade_semesters()
         management.call_command(
             "load_grades",
             "test/missing_aggregate",
@@ -104,11 +133,13 @@ class LoadGradesMissingAggregate(TestCase):
         )
         cls.cg = CourseGrade.objects.first()
         cls.cig = CourseInstructorGrade.objects.first()
+        cls.cisg = CourseInstructorSemesterGrade.objects.first()
 
     def test_total_students(self):
         """Check valid total_enrolled even when not provided"""
         self.assertEqual(self.cg.total_enrolled, 10)
         self.assertEqual(self.cig.total_enrolled, 10)
+        self.assertEqual(self.cisg.total_enrolled, 10)
 
 
 class LoadGradesMissingDistribution(TestCase):
@@ -120,6 +151,7 @@ class LoadGradesMissingDistribution(TestCase):
         setup(cls)
         CourseGrade.objects.all().delete()
         CourseInstructorGrade.objects.all().delete()
+        create_grade_semesters()
         management.call_command(
             "load_grades",
             "test/missing_distribution",
@@ -128,14 +160,44 @@ class LoadGradesMissingDistribution(TestCase):
         )
         cls.cg = CourseGrade.objects.first()
         cls.cig = CourseInstructorGrade.objects.first()
+        cls.cisg = CourseInstructorSemesterGrade.objects.first()
 
     def test_aggregate_stats(self):
         """Check aggregate stats across sections combined correctly"""
         self.assertEqual(self.cg.average, 3)
         self.assertEqual(self.cig.average, 3)
+        self.assertEqual(self.cisg.average, 3)
 
         self.assertEqual(self.cg.total_enrolled, 4)
         self.assertEqual(self.cig.total_enrolled, 4)
+        self.assertEqual(self.cisg.total_enrolled, 4)
+
+
+class LoadGradesMissingGpa(TestCase):
+    """Tests that sections without a GPA don't change the average, in any row order."""
+
+    def setUp(self):
+        setup(self)
+        create_grade_semesters()
+
+    def test_average_ignores_missing_gpa_section(self):
+        """Average weights only sections with a GPA; total counts every student."""
+        for file in ("test/missing_gpa_middle", "test/missing_gpa_last"):
+            with self.subTest(file=file):
+                CourseGrade.objects.all().delete()
+                CourseInstructorGrade.objects.all().delete()
+                CourseInstructorSemesterGrade.objects.all().delete()
+                management.call_command(
+                    "load_grades", file, "--suppress-tqdm", verbosity=0
+                )
+                for model in (
+                    CourseGrade,
+                    CourseInstructorGrade,
+                    CourseInstructorSemesterGrade,
+                ):
+                    grade = model.objects.get()
+                    self.assertEqual(grade.average, 3)
+                    self.assertEqual(grade.total_enrolled, 4)
 
 
 # ---------------------------------------------------------------------------
@@ -502,3 +564,34 @@ class HideReviewTests(TestCase):
         # user2 has no email — should print "(none)"
         out = _hide(id=self.review2.pk, show=True)
         self.assertIn("(none)", out)
+
+
+class SortTeamInfoTestCase(SimpleTestCase):
+    def setUp(self):
+        self.team_info = {
+            "executive_team": [
+                {"name": "Zed Zulu", "role": "President", "class": "2029"},
+                {"name": "Amy Alpha", "role": "VP | Design", "class": "2027"},
+            ],
+            "design_team": [
+                {"name": "Cal Young", "role": "Designer", "class": "2029"},
+                {"name": "Amy Alpha", "role": "VP | Design", "class": "2027"},
+                {"name": "Bea Xu", "role": "Designer", "class": "2029"},
+                {"name": "Zed Zulu", "role": "President", "class": "2029"},
+                {"name": "Dan Moss", "role": "Designer", "class": "2028"},
+            ],
+        }
+
+    def test_exec_section_keeps_order(self):
+        result = sort_team_info(self.team_info)
+        self.assertEqual(result["executive_team"], self.team_info["executive_team"])
+
+    def test_execs_first_then_year_then_last_name(self):
+        result = sort_team_info(self.team_info)
+        self.assertEqual(
+            [member["name"] for member in result["design_team"]],
+            ["Zed Zulu", "Amy Alpha", "Dan Moss", "Bea Xu", "Cal Young"],
+        )
+
+    def test_team_info_file_is_sorted(self):
+        call_command("sort_team_info", "--check", stdout=StringIO())
