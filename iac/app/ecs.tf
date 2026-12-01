@@ -18,7 +18,7 @@ resource "aws_ecs_task_definition" "django" {
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = var.ecs_task_cpu
-  memory                   = var.ecs_task_memory
+  memory                   = local.ecs_task_memory
   execution_role_arn       = aws_iam_role.ecs_task_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
 

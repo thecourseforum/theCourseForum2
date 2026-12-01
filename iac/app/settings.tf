@@ -10,6 +10,7 @@ locals {
       container_insights      = "disabled"
       database_insights_mode  = "standard"
       canary_enabled          = false
+      ecs_task_memory         = 1024
     }
     enrollment = {
       waf_mode                = "targeted"
@@ -21,6 +22,7 @@ locals {
       container_insights      = "enhanced"
       database_insights_mode  = "advanced"
       canary_enabled          = true
+      ecs_task_memory         = 2048
     }
   }
 
@@ -35,4 +37,5 @@ locals {
   container_insights      = var.container_insights != null ? var.container_insights : local.setting_profile.container_insights
   database_insights_mode  = var.database_insights_mode != null ? var.database_insights_mode : local.setting_profile.database_insights_mode
   canary_enabled          = var.canary_enabled != null ? var.canary_enabled : local.setting_profile.canary_enabled
+  ecs_task_memory         = var.ecs_task_memory != null ? var.ecs_task_memory : local.setting_profile.ecs_task_memory
 }
