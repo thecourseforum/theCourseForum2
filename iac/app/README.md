@@ -72,6 +72,7 @@ collide, and pages rendered by the previous task keep working during a rollout.
 | `container_insights` | `disabled` | `enhanced` |
 | `database_insights_mode` | `standard` | `advanced` |
 | `canary_enabled` | `false` | `true` |
+| `ecs_task_memory` | `1024` | `2048` |
 
 Each setting also has its own variable. Left `null`, it follows the profile;
 set, it wins over the profile.

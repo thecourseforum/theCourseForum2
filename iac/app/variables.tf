@@ -68,9 +68,9 @@ variable "ecs_task_cpu" {
 }
 
 variable "ecs_task_memory" {
-  description = "Memory for ECS task in MB"
+  description = "Memory for ECS task in MB; null follows enrollment_mode"
   type        = number
-  default     = 2048
+  default     = null
 }
 
 variable "ecs_min_count" {
