@@ -45,6 +45,29 @@ uv run python manage.py load_semester 2026_fall
 
 See [load_semester.py](https://github.com/thecourseforum/theCourseForum2/blob/dev/tcf_website/management/commands/load_semester.py) for more information.
 
+## Loading from tCF-data
+
+`fetch_course_csv` downloads `data/<year>_<season>.csv` from
+thecourseforum/tCF-data (branch `main`) into `fetched/` instead of calling SIS.
+`load_semester` reads `fetched/` first. It updates sections in place, deletes
+only sections missing from the CSV, and refuses (rolling back the load) if more
+than 10% of the semester's existing sections would be deleted.
+
+```sh
+uv run python manage.py fetch_course_csv 2026_fall
+uv run python manage.py load_semester 2026_fall
+```
+
+In production, the daily [Load course data](../.github/workflows/load-course-data.yml)
+Action (08:15 UTC) runs both as a one-off Fargate task: a command override on the
+live prod task definition, same OIDC role and `ecs-run-task` pattern as
+[Fetch enrollment](../.github/workflows/fetch-enrollment.yml). Manual runs
+require confirm=`LOAD`. From a laptop:
+
+```bash
+./scripts/ecs-run-command.sh bash -c 'set -euo pipefail; python manage.py fetch_course_csv 2026_fall; python manage.py load_semester 2026_fall'
+```
+
 ## Frequency
 
 The semester data for a semester should be updated at least two times:

@@ -67,6 +67,12 @@ CLI:
 ./scripts/ecs-run-command.sh python manage.py <command>
 ```
 
+Semester CSV load in prod is the daily Load course data Action (08:15 UTC):
+`fetch_course_csv` then `load_semester`, as a one-off Fargate
+command override on the live prod task definition (same pattern as Fetch
+enrollment). Manual Action runs require confirm=`LOAD`. Laptop one-liners and
+local fetch/load steps: [semester-data.md](semester-data.md).
+
 The moderation helper uses the production ECS task by default. To use it with
 the local bundled web service instead:
 
