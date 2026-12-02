@@ -5,7 +5,8 @@ from datetime import datetime
 
 import pandas as pd
 from django.core.exceptions import ObjectDoesNotExist
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from tqdm import tqdm
 
 from tcf_website.models import (
@@ -19,6 +20,9 @@ from tcf_website.models import (
     Semester,
     Subdepartment,
 )
+
+# Abort if more than this share of a semester's existing sections vanish from the CSV.
+MAX_STALE_FRACTION = 0.10
 
 
 class Command(BaseCommand):
@@ -35,7 +39,7 @@ class Command(BaseCommand):
 
         parser.add_argument(
             "semester",
-            help='Semester to update (e.g. "2019_FALL").\nIf you wish to reload all semesters (potentially dangerous!) then put "ALL_DANGEROUS" as the value of this argument.\nUses fetched/<year>_<season>.csv when fetch_data has downloaded it, otherwise semester_data/csv/.',
+            help='Semester to update (e.g. "2019_FALL").\nIf you wish to reload all semesters (potentially dangerous!) then put "ALL_DANGEROUS" as the value of this argument.\nUses fetched/<year>_<season>.csv when fetch_course_csv has downloaded it, otherwise semester_data/csv/.',
             type=str,
         )
 
@@ -98,14 +102,30 @@ class Command(BaseCommand):
 
         semester = self.load_semester(year, season)
 
-        print(f"Deleting existing sections for {semester}...")
-        Section.objects.filter(semester=semester).delete()
         print(f"Loading new data for {semester}...")
 
-        for _, row in tqdm(df.iterrows(), total=df.shape[0]):
-            # print(row)
-            self.load_section_row(semester, row)
-            # break
+        # All-or-nothing: a crash or a rejected CSV rolls back instead of leaving
+        # the semester half-loaded.
+        with transaction.atomic():
+            existing = Section.objects.filter(semester=semester)
+            existing_count = existing.count()
+
+            for _, row in tqdm(df.iterrows(), total=df.shape[0]):
+                self.load_section_row(semester, row)
+
+            # Delete only sections that left the CSV. Deleting every section
+            # first would cascade to ScheduledCourse for the ones that remain.
+            seen = set(df["ClassNumber"].astype(int))
+            stale = existing.exclude(sis_section_number__in=seen)
+            stale_count = stale.count()
+            # A truncated or wrong CSV would otherwise wipe most of the semester.
+            if existing_count and stale_count > existing_count * MAX_STALE_FRACTION:
+                raise CommandError(
+                    f"{stale_count} of {existing_count} existing sections for "
+                    f"{semester} are missing from the CSV; refusing to delete them"
+                )
+            print(f"Deleting {stale_count} stale sections for {semester}...")
+            stale.delete()
 
     def load_semester(self, year, season):
         year_code = str(year)[-2:]
@@ -389,8 +409,8 @@ class Command(BaseCommand):
             section = Section.objects.create(**params)
             created = True
 
-        for instructor in instructors:
-            section.instructors.add(instructor)
+        # set() so a changed instructor replaces the old one instead of piling up.
+        section.instructors.set(instructors)
 
         if self.verbose:
             if created:

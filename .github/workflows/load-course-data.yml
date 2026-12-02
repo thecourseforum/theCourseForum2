@@ -65,10 +65,10 @@ jobs:
           {
             echo "command<<EOF"
             if [ -n "$SEMESTER" ]; then
-              printf 'set -euo pipefail; python scripts/fetch_course_csv.py %q; python manage.py load_semester %q\n' \
+              printf 'set -euo pipefail; python manage.py fetch_course_csv %q; python manage.py load_semester %q\n' \
                 "$SEMESTER" "$SEMESTER"
             else
-              echo 'set -euo pipefail; SEM=$(python scripts/fetch_course_csv.py); python manage.py load_semester "$SEM"'
+              echo 'set -euo pipefail; SEM=$(python manage.py fetch_course_csv); python manage.py load_semester "$SEM"'
             fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"

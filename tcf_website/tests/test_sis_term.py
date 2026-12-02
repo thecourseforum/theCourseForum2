@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 
-from tcf_website import course_csv as course_csv_mod
+from tcf_website.management.commands import fetch_course_csv as fetch_mod
 from tcf_website.utils import current_semester, sis_term_code
 
 
@@ -42,18 +42,18 @@ class SisTermCodeTests(SimpleTestCase):
         self.assertEqual(current_semester(date(2028, 6, 1)), "2028_summer")
         self.assertEqual(current_semester(date(2031, 1, 2)), "2031_january")
 
-    def test_fetch_data_rejects_a_bad_semester(self):
+    def test_fetch_course_csv_rejects_a_bad_semester(self):
         with self.assertRaises(CommandError):
-            call_command("fetch_data", "2026_winter")
+            call_command("fetch_course_csv", "2026_winter")
 
-    def test_fetch_data_rejects_disallowed_branch(self):
+    def test_fetch_course_csv_rejects_disallowed_branch(self):
         with (
             patch.dict("os.environ", {"COURSE_DATA_REPO_BRANCH": "evil"}, clear=False),
             self.assertRaises(CommandError),
         ):
-            call_command("fetch_data", "2026_fall")
+            call_command("fetch_course_csv", "2026_fall")
 
-    def test_fetch_data_rejects_header_only_csv_and_keeps_existing(self):
+    def test_fetch_course_csv_rejects_header_only_csv_and_keeps_existing(self):
         import tempfile
 
         header_only = b"Mnemonic,Number\n"
@@ -64,11 +64,11 @@ class SisTermCodeTests(SimpleTestCase):
             dest.write_text("Mnemonic,Number\nCS,1110\n", encoding="utf-8")
 
             with (
-                patch.object(course_csv_mod, "DEST_DIR", dest_dir),
-                patch.object(course_csv_mod, "raw_download", return_value=header_only),
+                patch.object(fetch_mod, "DEST_DIR", dest_dir),
+                patch.object(fetch_mod, "_raw_download", return_value=header_only),
                 self.assertRaises(CommandError),
             ):
-                call_command("fetch_data", "2026_fall")
+                call_command("fetch_course_csv", "2026_fall")
 
             self.assertEqual(
                 dest.read_text(encoding="utf-8"), "Mnemonic,Number\nCS,1110\n"
