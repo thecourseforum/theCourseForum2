@@ -53,23 +53,29 @@ class SisTermCodeTests(SimpleTestCase):
         ):
             call_command("fetch_course_csv", "2026_fall")
 
-    def test_fetch_course_csv_rejects_header_only_csv_and_keeps_existing(self):
+    def _assert_rejected_and_keeps_existing(self, payload):
         import tempfile
 
-        header_only = b"Mnemonic,Number\n"
+        existing = "Mnemonic,Number\nCS,1110\n"
         with tempfile.TemporaryDirectory() as tmp:
             dest_dir = Path(tmp) / "fetched"
             dest_dir.mkdir()
             dest = dest_dir / "2026_fall.csv"
-            dest.write_text("Mnemonic,Number\nCS,1110\n", encoding="utf-8")
+            dest.write_text(existing, encoding="utf-8")
 
             with (
                 patch.object(fetch_mod, "DEST_DIR", dest_dir),
-                patch.object(fetch_mod, "_raw_download", return_value=header_only),
+                patch.object(fetch_mod, "_raw_download", return_value=payload),
                 self.assertRaises(CommandError),
             ):
                 call_command("fetch_course_csv", "2026_fall")
 
-            self.assertEqual(
-                dest.read_text(encoding="utf-8"), "Mnemonic,Number\nCS,1110\n"
-            )
+            self.assertEqual(dest.read_text(encoding="utf-8"), existing)
+
+    def test_fetch_course_csv_rejects_header_only_csv_and_keeps_existing(self):
+        self._assert_rejected_and_keeps_existing(
+            b"Mnemonic,ClassNumber,Number,Section\n"
+        )
+
+    def test_fetch_course_csv_rejects_missing_columns_and_keeps_existing(self):
+        self._assert_rejected_and_keeps_existing(b"Mnemonic,Number\nCS,1110\n")

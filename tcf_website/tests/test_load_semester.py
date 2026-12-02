@@ -86,8 +86,13 @@ class LoadSemesterInPlaceTests(TestCase):
         write_csv(self.csv, range(1, 11))
         self.load()
 
-        write_csv(self.csv, range(1, 3))
+        write_csv(self.csv, range(1, 3), instructor="Grace Hopper")
         with self.assertRaises(CommandError):
             self.load()
 
         self.assertEqual(self.sections().count(), 10)
+        # The rejected load rolled back, so no section picked up the new instructor.
+        for section in self.sections():
+            self.assertEqual(
+                [i.last_name for i in section.instructors.all()], ["Lovelace"]
+            )

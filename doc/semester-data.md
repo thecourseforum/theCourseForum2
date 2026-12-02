@@ -65,7 +65,7 @@ live prod task definition, same OIDC role and `ecs-run-task` pattern as
 require confirm=`LOAD`. From a laptop:
 
 ```bash
-./scripts/ecs-run-command.sh 'set -euo pipefail; python manage.py fetch_course_csv 2026_fall; python manage.py load_semester 2026_fall'
+./scripts/ecs-run-command.sh bash -c 'set -euo pipefail; python manage.py fetch_course_csv 2026_fall; python manage.py load_semester 2026_fall'
 ```
 
 ## Frequency

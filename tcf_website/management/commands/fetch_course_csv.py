@@ -29,6 +29,8 @@ from tcf_website.utils import current_semester, sis_term_code
 COURSE_DATA_REPO_URL = "https://github.com/thecourseforum/tCF-data.git"
 COURSE_DATA_REPO_BRANCH = "main"
 _ALLOWED_BRANCHES = frozenset({"main"})
+# Columns load_semester cannot run without (see its clean()).
+_REQUIRED_COLUMNS = frozenset({"Mnemonic", "ClassNumber", "Number", "Section"})
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEST_DIR = REPO_ROOT / "fetched"
@@ -138,7 +140,14 @@ class Command(BaseCommand):
         try:
             tmp.write_bytes(payload)
             with tmp.open(encoding="utf-8", newline="") as handle:
-                row_count = sum(1 for _ in csv.DictReader(handle))
+                reader = csv.DictReader(handle)
+                missing = _REQUIRED_COLUMNS - set(reader.fieldnames or [])
+                if missing:
+                    raise CommandError(
+                        f"{git_path} is missing columns {sorted(missing)}; "
+                        "left existing file alone"
+                    )
+                row_count = sum(1 for _ in reader)
             if row_count == 0:
                 raise CommandError(
                     f"{git_path} has no usable sections "
