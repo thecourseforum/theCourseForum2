@@ -207,8 +207,17 @@ jobs:
           bucket=$(terraform output -raw s3_bucket_name)
           aws s3 sync "${RUNNER_TEMP}/static-files" "s3://${bucket}/" \
             --exclude staticfiles.json \
+            --exclude robots.txt \
             --cache-control "public, max-age=31536000, immutable" \
             --only-show-errors
+          # robots.txt has a fixed name, so it cannot be cached as immutable.
+          aws s3 cp "${RUNNER_TEMP}/static-files/robots.txt" "s3://${bucket}/robots.txt" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=3600" \
+            --only-show-errors
+          aws cloudfront create-invalidation \
+            --distribution-id "$(terraform output -raw cloudfront_distribution_id)" \
+            --paths /robots.txt > /dev/null
           echo "Uploaded $(find "${RUNNER_TEMP}/static-files" -type f | wc -l) static files to ${bucket}"
 
       - name: Run Release Tasks (Migrate, Sessions)
