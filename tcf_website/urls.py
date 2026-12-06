@@ -19,7 +19,6 @@ urlpatterns = [
     path("about/", views.AboutView.as_view(), name="about"),
     path("privacy/", views.privacy, name="privacy"),
     path("terms/", views.terms, name="terms"),
-    path("robots.txt", views.robots_txt, name="robots_txt"),
     path("browse/", views.browse, name="browse"),
     path("department/<int:dept_id>/", views.department, name="department"),
     path(

@@ -71,6 +71,7 @@ class ScriptFetchLoginTestCase(TestCase):
         body = response.content.decode()
         self.assertIn("Scraping theCourseForum is not allowed", body)
         self.assertIn("https://data.example.test", body)
+        self.assertIn("support@thecourseforum.com", body)
 
     def test_anon_search_autocomplete_allowed(self):
         response = self.client.get(
@@ -131,12 +132,7 @@ class OpenDataLinkTestCase(TestCase):
     def setUp(self):
         setup(self)
 
-    def test_robots_txt_points_to_data_site(self):
-        response = self.client.get("/robots.txt")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
-        self.assertIn("# https://data.example.test", response.content.decode())
-
     def test_footer_links_to_data_site(self):
         response = self.client.get(reverse("about"))
         self.assertContains(response, 'href="https://data.example.test"')
+        self.assertContains(response, "Access Data")

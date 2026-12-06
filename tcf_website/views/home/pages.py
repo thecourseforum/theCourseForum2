@@ -3,8 +3,6 @@
 import json
 from pathlib import Path
 
-from django.conf import settings
-from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.generic.base import TemplateView
 
@@ -47,19 +45,6 @@ def privacy(request):
 def terms(request):
     """Terms view."""
     return render(request, "site/home/terms.html")
-
-
-def robots_txt(request):
-    """robots.txt: allow crawling, and point bulk-data users to the open data site."""
-    lines = [
-        "# Please do not scrape theCourseForum.",
-        "# Course listings and grade distributions are free to download as CSV at",
-        f"# {settings.DATA_SITE_URL}",
-        "User-agent: *",
-        "Allow: /",
-        "",
-    ]
-    return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
 
 class AboutView(TemplateView):

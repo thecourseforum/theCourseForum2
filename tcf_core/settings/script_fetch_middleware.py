@@ -39,6 +39,7 @@ def _blocked_message() -> str:
         "Scraping theCourseForum is not allowed.\n"
         "Course listings and grade distributions are free to download as CSV at "
         f"{settings.DATA_SITE_URL}\n"
+        "For access to review data, email support@thecourseforum.com\n"
     )
 
 
