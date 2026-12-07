@@ -107,6 +107,9 @@ WAF_INTEGRATION_URL = env.str("WAF_INTEGRATION_URL", default="")
 
 SCRIPT_FETCH_LOGIN = env.str("SCRIPT_FETCH_LOGIN", default="log")
 
+# Public bulk download of course and grade CSVs (tCF-data static site).
+DATA_SITE_URL = env.str("DATA_SITE_URL", default="https://data.course.forum")
+
 ALLOWED_HOSTS = []
 
 CORS_ALLOWED_ORIGINS = [

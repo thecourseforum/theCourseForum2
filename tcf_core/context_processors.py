@@ -12,4 +12,5 @@ def base(request):
         "USER": request.user,
         "LATEST_SEMESTER": Semester.latest(),
         "WAF_INTEGRATION_URL": settings.WAF_INTEGRATION_URL,
+        "DATA_SITE_URL": settings.DATA_SITE_URL,
     }

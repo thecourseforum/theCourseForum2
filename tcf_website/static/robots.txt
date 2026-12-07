@@ -1,3 +1,8 @@
+# Please do not scrape theCourseForum.
+# Course listings and grade distributions are free to download as CSV at
+# https://data.course.forum
+# For access to review data, email support@thecourseforum.com
+
 # blocked requests
 User-agent: *
 Disallow: /login/

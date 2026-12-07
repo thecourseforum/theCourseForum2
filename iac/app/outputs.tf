@@ -3,6 +3,11 @@ output "cloudfront_domain" {
   value       = aws_cloudfront_distribution.main.domain_name
 }
 
+output "cloudfront_distribution_id" {
+  description = "CloudFront distribution ID, for cache invalidations"
+  value       = aws_cloudfront_distribution.main.id
+}
+
 output "alb_dns_name" {
   description = "Application Load Balancer DNS name"
   value       = aws_lb.main.dns_name

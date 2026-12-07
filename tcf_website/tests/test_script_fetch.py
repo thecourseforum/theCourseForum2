@@ -42,10 +42,36 @@ class ScriptFetchLoginTestCase(TestCase):
         response = self.client.get(self.page_url)
         self.assertEqual(response.status_code, 200)
 
-    def test_logged_in_fetch_allowed(self):
+    def test_logged_in_site_xhr_allowed(self):
+        self.client.force_login(self.user1)
+        response = self.client.get(self.page_url, **SCRIPT_HEADERS, **XHR_HEADERS)
+        self.assertEqual(response.status_code, 200)
+
+    @suppress_request_warnings
+    def test_logged_in_fetch_without_xrw_blocked(self):
         self.client.force_login(self.user1)
         response = self.client.get(self.page_url, **SCRIPT_HEADERS)
+        self.assertEqual(response.status_code, 403)
+
+    def test_logged_in_navigation_allowed(self):
+        self.client.force_login(self.user1)
+        response = self.client.get(
+            self.page_url,
+            HTTP_SEC_FETCH_MODE="navigate",
+            HTTP_SEC_FETCH_DEST="document",
+        )
         self.assertEqual(response.status_code, 200)
+
+    @suppress_request_warnings
+    @override_settings(DATA_SITE_URL="https://data.example.test")
+    def test_blocked_response_points_to_data_site(self):
+        response = self.client.get(self.page_url, **SCRIPT_HEADERS)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
+        body = response.content.decode()
+        self.assertIn("Scraping theCourseForum is not allowed", body)
+        self.assertIn("https://data.example.test", body)
+        self.assertIn("support@thecourseforum.com", body)
 
     def test_anon_search_autocomplete_allowed(self):
         response = self.client.get(
@@ -99,3 +125,14 @@ class ScriptFetchLoginTestCase(TestCase):
         with self.assertNoLogs(LOGGER_NAME, "WARNING"):
             response = self.client.get(self.page_url, **SCRIPT_HEADERS)
         self.assertEqual(response.status_code, 200)
+
+
+@override_settings(DATA_SITE_URL="https://data.example.test")
+class OpenDataLinkTestCase(TestCase):
+    def setUp(self):
+        setup(self)
+
+    def test_footer_links_to_data_site(self):
+        response = self.client.get(reverse("about"))
+        self.assertContains(response, 'href="https://data.example.test"')
+        self.assertContains(response, "Access Data")
