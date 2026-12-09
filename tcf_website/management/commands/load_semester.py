@@ -20,6 +20,7 @@ from tcf_website.models import (
     Semester,
     Subdepartment,
 )
+from tcf_website.utils import is_tba_instructor
 
 # Abort if more than this share of a semester's existing sections vanish from the CSV.
 MAX_STALE_FRACTION = 0.10
@@ -283,7 +284,11 @@ class Command(BaseCommand):
                     fixed_instructor_names.append(stripped)
 
         for name in fixed_instructor_names:
-            if name in {"Staff", "Faculty Staff", "Faculty"} or name.isspace():
+            if (
+                name in {"Staff", "Faculty Staff", "Faculty"}
+                or name.isspace()
+                or is_tba_instructor(name)
+            ):
                 instructors.add(self.STAFF)
             else:
                 names = name.split()
