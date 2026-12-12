@@ -53,3 +53,4 @@ CLAUDE.md
 .claude/
 # Snapshot downloaded from the course-data repo
 /fetched/
+/tcf_website/management/commands/semester_data/
