@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import Review, Section, Semester, Vote
+from ..models import Instructor, Review, Section, Semester, Vote
 from ..review.forms import ReviewForm
 from .test_utils import setup, suppress_request_warnings
 
@@ -61,9 +61,25 @@ class NewReviewPrefillTests(TestCase):
         self.assertEqual(response.context["prefill_semester"], self.older_term)
         self.assertContains(
             response,
-            f'<option value="{self.instructor2.id}" selected>Email, No</option>',
+            f'<option value="{self.instructor2.id}" selected>No Email</option>',
             html=True,
         )
+
+    def test_instructors_are_sorted_by_last_name(self):
+        zoe = Instructor.objects.create(first_name="Zoe", last_name="Adams")
+        amy = Instructor.objects.create(first_name="Amy", last_name="Young")
+        section = Section.objects.get(course=self.course, semester=self.older_term)
+        section.instructors.add(amy, zoe)
+        expected = [zoe.id, self.instructor2.id, amy.id]
+
+        form = self.get_form()
+        self.assertEqual([i.id for i in form.context["instructors"]], expected)
+
+        options = self.client.get(
+            reverse("review_instructor_options"),
+            {"course": self.course.id, "semester": self.older_term.id},
+        )
+        self.assertEqual([i["id"] for i in options.json()["instructors"]], expected)
 
     def test_prefill_ignores_terms_teaching_other_courses(self):
         Section.objects.create(

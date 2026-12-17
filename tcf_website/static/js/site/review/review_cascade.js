@@ -214,7 +214,7 @@
       for (const row of data.instructors || []) {
         const o = document.createElement("option");
         o.value = String(row.id);
-        o.textContent = `${row.last_name}, ${row.first_name}`;
+        o.textContent = `${row.first_name} ${row.last_name}`;
         o.selected = o.value === preferredInstructorId;
         instructorSelect.appendChild(o);
       }
