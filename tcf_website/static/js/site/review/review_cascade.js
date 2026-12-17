@@ -26,6 +26,7 @@
   const courseHint = document.getElementById("review-course-hint");
   const clubHint = document.getElementById("review-club-hint");
   const logisticsSection = document.getElementById("review-logistics-section");
+  let preferredInstructorId = instructorSelect ? instructorSelect.value : "";
 
   async function fetchJson(url) {
     const res = await fetch(url, {
@@ -90,6 +91,7 @@
       semesterSelect.required = true;
     }
     setSectionLocked(logisticsSection, false);
+    preferredInstructorId = "";
     resetInstructorOptions();
     setMainEnabled(false);
     loadSemestersForCourse(courseId);
@@ -206,17 +208,21 @@
       url.searchParams.set("course", courseId);
       url.searchParams.set("semester", semesterId);
       const data = await fetchJson(url.toString());
+      if (semesterSelect.value !== semesterId) return;
       instructorSelect.innerHTML =
         '<option value="">Select instructor…</option>';
       for (const row of data.instructors || []) {
         const o = document.createElement("option");
         o.value = String(row.id);
         o.textContent = `${row.last_name}, ${row.first_name}`;
+        o.selected = o.value === preferredInstructorId;
         instructorSelect.appendChild(o);
       }
       instructorSelect.disabled = false;
       instructorSelect.required = true;
+      setMainEnabled(Boolean(instructorSelect.value));
     } catch {
+      if (semesterSelect.value !== semesterId) return;
       instructorSelect.innerHTML =
         '<option value="">Select instructor…</option>';
       instructorSelect.disabled = true;
@@ -246,6 +252,7 @@
   function onInstructorChange() {
     if (isClub) return;
     const iid = instructorSelect && instructorSelect.value;
+    preferredInstructorId = iid || "";
     setMainEnabled(Boolean(iid));
   }
 
