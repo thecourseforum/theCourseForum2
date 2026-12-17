@@ -1,6 +1,7 @@
 """Tests for Review model."""
 
 import json
+from datetime import UTC, datetime
 
 from django.contrib.messages import get_messages
 from django.db import IntegrityError
@@ -9,7 +10,15 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import Instructor, Review, Section, Semester, Vote
+from ..models import (
+    Club,
+    ClubCategory,
+    Instructor,
+    Review,
+    Section,
+    Semester,
+    Vote,
+)
 from ..review.forms import ReviewForm
 from .test_utils import setup, suppress_request_warnings
 
@@ -96,6 +105,59 @@ class NewReviewPrefillTests(TestCase):
         response = self.get_form()
         self.assertEqual(response.context["prefill_semester"], self.older_term)
         self.assertIn(self.instructor2, response.context["instructors"])
+
+
+class ReviewDateTests(TestCase):
+    def setUp(self):
+        setup(self)
+        self.client.force_login(self.user1)
+        category = ClubCategory.objects.create(name="Arts", slug="ARTS")
+        self.club = Club.objects.create(name="Film Club", category=category)
+        Review.objects.create(
+            user=self.user1,
+            club=self.club,
+            semester=self.semester,
+            text="Great club. " * 20,
+            instructor_rating=5,
+            difficulty=1,
+            recommendability=5,
+            enjoyability=5,
+            hours_per_week=0,
+            amount_reading=0,
+            amount_writing=0,
+            amount_group=0,
+            amount_homework=0,
+        )
+        Review.objects.update(created=datetime(2025, 3, 2, 2, 30, tzinfo=UTC))
+
+    def assert_review_time(self, url, kind, fallback):
+        response = self.client.get(url)
+        self.assertContains(
+            response,
+            '<time class="review-card__date" datetime="2025-03-02T02:30:00+00:00" '
+            f'data-local-time="{kind}">{fallback}</time>',
+            html=True,
+        )
+        self.assertContains(response, "js/site/review/review_dates")
+
+    def test_course_review_time(self):
+        self.assert_review_time(
+            reverse("course_instructor", args=[self.course.id, self.instructor.id]),
+            "date",
+            "March 2, 2025",
+        )
+
+    def test_club_review_time(self):
+        self.assert_review_time(
+            reverse("club", args=[self.club.category.slug, self.club.id]),
+            "datetime",
+            "March 2, 2025, 2:30 a.m.",
+        )
+
+    def test_account_review_time(self):
+        self.assert_review_time(
+            reverse("reviews"), "datetime", "March 2, 2025, 2:30 a.m."
+        )
 
 
 class DeleteReviewTests(TestCase):
