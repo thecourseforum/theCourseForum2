@@ -1,6 +1,7 @@
 """Tests for Review model."""
 
 import json
+from datetime import UTC, datetime
 
 from django.contrib.messages import get_messages
 from django.db import IntegrityError
@@ -9,7 +10,15 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import Review, Section, Semester, Vote
+from ..models import (
+    Club,
+    ClubCategory,
+    Instructor,
+    Review,
+    Section,
+    Semester,
+    Vote,
+)
 from ..review.forms import ReviewForm
 from ..utils import semesters_for_course
 from .test_utils import setup, suppress_request_warnings
@@ -43,6 +52,125 @@ class ReviewFormTests(TestCase):
         form.save()
         self.review1.refresh_from_db()
         self.assertEqual(previous_sum - 1, self.review1.hours_per_week)
+
+
+class NewReviewPrefillTests(TestCase):
+    def setUp(self):
+        setup(self)
+        self.client.force_login(self.user1)
+        year = timezone.now().year
+        self.older_term, self.newer_term = (
+            Semester.objects.create(
+                year=term_year, season="SPRING", number=(term_year - 1900) * 10 + 2
+            )
+            for term_year in (year - 1, year)
+        )
+        section = Section.objects.create(
+            course=self.course,
+            semester=self.older_term,
+            sis_section_number=990001,
+        )
+        section.instructors.add(self.instructor2)
+
+    def get_form(self):
+        return self.client.get(
+            reverse("new_review"),
+            {"course": self.course.id, "instructor": self.instructor2.id},
+        )
+
+    def test_instructor_is_preselected(self):
+        response = self.get_form()
+        self.assertEqual(response.context["prefill_semester"], self.older_term)
+        self.assertContains(
+            response,
+            f'<option value="{self.instructor2.id}" selected>No Email</option>',
+            html=True,
+        )
+
+    def test_instructors_are_sorted_by_last_name(self):
+        zoe = Instructor.objects.create(first_name="Zoe", last_name="Adams")
+        amy = Instructor.objects.create(first_name="Amy", last_name="Young")
+        section = Section.objects.get(course=self.course, semester=self.older_term)
+        section.instructors.add(amy, zoe)
+        expected = [zoe.id, self.instructor2.id, amy.id]
+
+        form = self.get_form()
+        self.assertEqual([i.id for i in form.context["instructors"]], expected)
+
+        options = self.client.get(
+            reverse("review_instructor_options"),
+            {"course": self.course.id, "semester": self.older_term.id},
+        )
+        self.assertEqual([i["id"] for i in options.json()["instructors"]], expected)
+
+    def test_prefill_ignores_terms_teaching_other_courses(self):
+        Section.objects.create(
+            course=self.course,
+            semester=self.newer_term,
+            sis_section_number=990003,
+        )
+        section = Section.objects.create(
+            course=self.course2,
+            semester=self.newer_term,
+            sis_section_number=990002,
+        )
+        section.instructors.add(self.instructor2)
+        response = self.get_form()
+        self.assertEqual(response.context["prefill_semester"], self.older_term)
+        self.assertIn(self.instructor2, response.context["instructors"])
+
+
+class ReviewDateTests(TestCase):
+    def setUp(self):
+        setup(self)
+        self.client.force_login(self.user1)
+        category = ClubCategory.objects.create(name="Arts", slug="ARTS")
+        self.club = Club.objects.create(name="Film Club", category=category)
+        Review.objects.create(
+            user=self.user1,
+            club=self.club,
+            semester=self.semester,
+            text="Great club. " * 20,
+            instructor_rating=5,
+            difficulty=1,
+            recommendability=5,
+            enjoyability=5,
+            hours_per_week=0,
+            amount_reading=0,
+            amount_writing=0,
+            amount_group=0,
+            amount_homework=0,
+        )
+        Review.objects.update(created=datetime(2025, 3, 2, 2, 30, tzinfo=UTC))
+
+    def assert_review_time(self, url, kind, fallback):
+        response = self.client.get(url)
+        self.assertContains(
+            response,
+            '<time class="review-card__date" datetime="2025-03-02T02:30:00+00:00" '
+            f'data-local-time="{kind}">{fallback}</time>',
+            html=True,
+        )
+        self.assertContains(response, "js/site/review/review_dates")
+
+    def test_course_review_time(self):
+        self.assert_review_time(
+            reverse("course_instructor", args=[self.course.id, self.instructor.id]),
+            "date",
+            "March 2, 2025",
+        )
+
+    def test_club_review_time(self):
+        self.assert_review_time(
+            reverse("club", args=[self.club.category.slug, self.club.id]),
+            "datetime",
+            "March 2, 2025, 2:30 a.m.",
+        )
+
+    def test_account_review_time(self):
+        self.assert_review_time(
+            reverse("reviews"), "datetime", "March 2, 2025, 2:30 a.m."
+        )
 
 
 class DeleteReviewTests(TestCase):
@@ -145,7 +273,7 @@ class ModelReviewTests(TestCase):
         """Test display reviews method"""
         review_queryset = Review.objects.filter(course=self.course)
 
-        self.assertQuerysetEqual(
+        self.assertQuerySetEqual(
             Review.get_sorted_reviews(self.course, self.instructor, self.user1),
             review_queryset,
             transform=lambda x: x,  # Needed so that the formatting works

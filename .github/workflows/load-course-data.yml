@@ -1,0 +1,96 @@
+# Download the semester CSV from public thecourseforum/tCF-data and load it
+# into the prod DB. Same shape as fetch-enrollment.yml: OIDC role
+# tcf-github-task-runner, then ./.github/actions/ecs-run-task with a command
+# override on the live prod Django task definition. No dedicated load family,
+# no iac/ changes, no scripts/ecs-load-course-data.sh.
+#
+# Cron is 08:15 UTC so it usually starts after tCF-data's 07:30 UTC SIS job.
+# Manual runs require confirm=LOAD. Does not invalidate cachalot.
+name: Load course data
+
+on:
+  workflow_dispatch:
+    inputs:
+      semester:
+        description: "Semester as <year>_<season>. Leave blank to use today's date."
+        required: false
+        type: string
+      confirm:
+        description: "Type LOAD to confirm a manual prod semester reload."
+        required: true
+        type: string
+  schedule:
+    - cron: "15 8 * * *"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: load-course-data
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  ECS_CLUSTER: tcf-prod-cluster
+  ECS_SERVICE: tcf-prod-django-service
+  ECS_CONTAINER_NAME: django-app
+  ECS_LOG_GROUP: /ecs/tcf-prod-django
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    environment: ecs-tasks
+    timeout-minutes: 60
+    steps:
+      - name: Confirm manual reload
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "LOAD" ]; then
+            echo "Manual runs require confirm=LOAD" >&2
+            exit 1
+          fi
+
+      - name: Build ECS command
+        id: cmd
+        env:
+          SEMESTER: ${{ inputs.semester }}
+        run: |
+          if [ -n "$SEMESTER" ] && ! [[ "$SEMESTER" =~ ^[0-9]{4}_[A-Za-z]+$ ]]; then
+            echo "semester must look like 2026_fall" >&2
+            exit 1
+          fi
+          {
+            echo "command<<EOF"
+            if [ -n "$SEMESTER" ]; then
+              printf 'set -euo pipefail; python manage.py fetch_course_csv %q; python manage.py load_semester %q\n' \
+                "$SEMESTER" "$SEMESTER"
+            else
+              echo 'set -euo pipefail; SEM=$(python manage.py fetch_course_csv); python manage.py load_semester "$SEM"'
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@cbe3b392738ccf3f987d68400dafcf4b0624a56c # v6.2.4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::099933383052:role/tcf-github-task-runner
+          allowed-account-ids: "099933383052"
+
+      - name: Fetch CSV and load semester on Fargate
+        uses: ./.github/actions/ecs-run-task
+        with:
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          container: ${{ env.ECS_CONTAINER_NAME }}
+          log-group: ${{ env.ECS_LOG_GROUP }}
+          log-stream-prefix: django
+          command: ${{ steps.cmd.outputs.command }}

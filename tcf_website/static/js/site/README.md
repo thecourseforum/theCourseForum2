@@ -8,8 +8,9 @@ Scripts live under feature folders plus `lib/` for shared utilities. Paths are r
 |-----------|---------|
 | `lib/` | `tcf_http.js`, `partial_html.js`, `modal.js`, `flash_messages.js`, `theme.js`, `combo_dropdown.js`, `search_bar.js` |
 | `schedule/` | `schedule_grid_refresh.js`, `schedule_builder.js`, `schedule_flow_modal.js` |
-| `review/` | `review_votes.js`, `review_cascade.js`, `reviews_sort_fetch.js` |
+| `review/` | `review_votes.js`, `review_cascade.js`, `review_dates.js`, `reviews_sort_fetch.js` |
 | `browse/` | `browse_live_results.js` |
+| `courses/` | `semester_filter_fetch.js` |
 
 ## Global load order (from `templates/site/common/base.html`)
 

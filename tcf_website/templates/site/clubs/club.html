@@ -171,7 +171,9 @@
                                         </svg>
                                     </button>
                                 </div>
-                                <span class="review-card__date">{{ review.created }}</span>
+                                <time class="review-card__date"
+                                      datetime="{{ review.created|date:'c' }}"
+                                      data-local-time="datetime">{{ review.created }}</time>
                             </div>
                         </article>
                     {% endfor %}
@@ -195,6 +197,7 @@
 {% endblock content %}
 {% block scripts %}
     <script src="{% static 'js/site/review/review_votes.js' %}"></script>
+    <script src="{% static 'js/site/review/review_dates.js' %}"></script>
     <script src="{% static 'js/site/review/reviews_sort_fetch.js' %}"></script>
     <script>
 if (window.TcfReviewsSortFetch) {

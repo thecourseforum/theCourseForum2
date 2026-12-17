@@ -830,13 +830,13 @@ class Course(models.Model):
                 - CATALOG_YEAR_WINDOW,
             }
 
-        semester_last_taught = (
-            Value(latest_semester.pk, output_field=IntegerField())
+        semester_last_taught_number = (
+            Value(latest_semester.number, output_field=IntegerField())
             if latest_only
             else Subquery(
                 Section.objects.filter(course=self, instructors=OuterRef("pk"))
                 .order_by("-semester__number")
-                .values("semester__id")[:1]
+                .values("semester__number")[:1]
             )
         )
 
@@ -863,7 +863,7 @@ class Course(models.Model):
                 ),
                 gpa=Avg("course_grades__average"),
                 difficulty=Avg("course_reviews__difficulty"),
-                semester_last_taught=semester_last_taught,
+                semester_last_taught_number=semester_last_taught_number,
             )
         )
 
@@ -879,16 +879,16 @@ class Course(models.Model):
             "gpa": "gpa",
             "rating": "rating",
             "difficulty": "difficulty",
-            "last_taught": "semester_last_taught",
+            "last_taught": "semester_last_taught_number",
         }
-        sort_field = sort_field_map.get(sortby, "semester_last_taught")
+        sort_field = sort_field_map.get(sortby, "semester_last_taught_number")
         order_expr = (
             F(sort_field).desc(nulls_last=True)
             if order == "desc"
             else F(sort_field).asc(nulls_last=True)
         )
         return self.get_instructors_and_data(latest_semester, latest_only).order_by(
-            order_expr
+            order_expr, "last_name", "first_name"
         )
 
     @classmethod
@@ -997,6 +997,36 @@ class CourseInstructorGrade(models.Model):
             models.Index(fields=["instructor", "course"]),
             models.Index(fields=["course"]),
             models.Index(fields=["instructor"]),
+        ]
+
+
+class CourseInstructorSemesterGrade(models.Model):
+    semester = models.ForeignKey(Semester, on_delete=models.CASCADE, null=True)
+    instructor = models.ForeignKey(Instructor, on_delete=models.CASCADE, null=True)
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, null=True)
+    average = models.FloatField(default=0.0, null=True)
+    a_plus = models.IntegerField(default=0)
+    a = models.IntegerField(default=0)
+    a_minus = models.IntegerField(default=0)
+    b_plus = models.IntegerField(default=0)
+    b = models.IntegerField(default=0)
+    b_minus = models.IntegerField(default=0)
+    c_plus = models.IntegerField(default=0)
+    c = models.IntegerField(default=0)
+    c_minus = models.IntegerField(default=0)
+    dfw = models.IntegerField(default=0)
+    total_enrolled = models.IntegerField(default=0)
+
+    def __str__(self):
+        return (
+            f"{self.instructor.first_name} {self.instructor.last_name} "
+            f"{self.course.subdepartment.mnemonic} {self.course.number} {self.average}"
+            f" {self.semester.year} {self.semester.season}"
+        )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["course", "instructor", "semester"]),
         ]
 
 
@@ -1279,7 +1309,7 @@ class Review(models.Model):
         )
 
     @staticmethod
-    def get_sorted_reviews(course_id, instructor_id, user, method=""):
+    def get_sorted_reviews(course_id, instructor_id, user, method="", semester=None):
         """Prepare review list for course-instructor page."""
 
         # Filter out reviews that are hidden, have no text, or are toxic.
@@ -1297,6 +1327,9 @@ class Review(models.Model):
                 ),
             )
         )
+
+        if semester is not None:
+            reviews = reviews.filter(semester=semester)
 
         if user.is_authenticated:
             reviews = reviews.annotate(
@@ -1345,10 +1378,12 @@ class Review(models.Model):
 
     @staticmethod
     def get_paginated_reviews(
-        course_id, instructor_id, user, page_number=1, method=""
+        course_id, instructor_id, user, page_number=1, method="", semester=None
     ) -> "Page[Review]":
         """Generate sorted, paginated reviews"""
-        reviews = Review.get_sorted_reviews(course_id, instructor_id, user, method)
+        reviews = Review.get_sorted_reviews(
+            course_id, instructor_id, user, method, semester
+        )
         return paginate(reviews, page_number)
 
     def __str__(self):
