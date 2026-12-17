@@ -74,6 +74,9 @@
         ) {
           global.reviewVotes.init();
         }
+        if (global.TcfReviewDates) {
+          global.TcfReviewDates.init();
+        }
       } catch {
         sortSelect.value = previousSort;
         const anchor =

@@ -122,7 +122,9 @@
                                 </button>
                             </div>
                             <div class="review-card__footer-right">
-                                <span class="review-card__date">{{ review.created }}</span>
+                                <time class="review-card__date"
+                                      datetime="{{ review.created|date:'c' }}"
+                                      data-local-time="datetime">{{ review.created }}</time>
                                 <form method="post" action="{% url 'delete_review' review.id %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="next" value="{{ request.get_full_path }}#reviews">
@@ -164,4 +166,5 @@
 {% endblock content %}
 {% block scripts %}
     <script src="{% static 'js/site/review/review_votes.js' %}"></script>
+    <script src="{% static 'js/site/review/review_dates.js' %}"></script>
 {% endblock scripts %}
