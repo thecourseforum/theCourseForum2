@@ -7,8 +7,9 @@ from django.db import IntegrityError
 from django.forms.models import model_to_dict
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from ..models import Review, Vote
+from ..models import Review, Section, Semester, Vote
 from ..review.forms import ReviewForm
 from .test_utils import setup, suppress_request_warnings
 
@@ -29,6 +30,56 @@ class ReviewFormTests(TestCase):
         form.save()
         self.review1.refresh_from_db()
         self.assertEqual(previous_sum - 1, self.review1.hours_per_week)
+
+
+class NewReviewPrefillTests(TestCase):
+    def setUp(self):
+        setup(self)
+        self.client.force_login(self.user1)
+        year = timezone.now().year
+        self.older_term, self.newer_term = (
+            Semester.objects.create(
+                year=term_year, season="SPRING", number=(term_year - 1900) * 10 + 2
+            )
+            for term_year in (year - 1, year)
+        )
+        section = Section.objects.create(
+            course=self.course,
+            semester=self.older_term,
+            sis_section_number=990001,
+        )
+        section.instructors.add(self.instructor2)
+
+    def get_form(self):
+        return self.client.get(
+            reverse("new_review"),
+            {"course": self.course.id, "instructor": self.instructor2.id},
+        )
+
+    def test_instructor_is_preselected(self):
+        response = self.get_form()
+        self.assertEqual(response.context["prefill_semester"], self.older_term)
+        self.assertContains(
+            response,
+            f'<option value="{self.instructor2.id}" selected>Email, No</option>',
+            html=True,
+        )
+
+    def test_prefill_ignores_terms_teaching_other_courses(self):
+        Section.objects.create(
+            course=self.course,
+            semester=self.newer_term,
+            sis_section_number=990003,
+        )
+        section = Section.objects.create(
+            course=self.course2,
+            semester=self.newer_term,
+            sis_section_number=990002,
+        )
+        section.instructors.add(self.instructor2)
+        response = self.get_form()
+        self.assertEqual(response.context["prefill_semester"], self.older_term)
+        self.assertIn(self.instructor2, response.context["instructors"])
 
 
 class DeleteReviewTests(TestCase):
