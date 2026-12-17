@@ -1,0 +1,19 @@
+# Please do not scrape theCourseForum.
+# Course listings and grade distributions are free to download as CSV at
+# https://data.course.forum
+# For access to review data, email support@thecourseforum.com
+
+# blocked requests
+User-agent: *
+Disallow: /login/
+Disallow: /admin/
+Disallow: /search
+Disallow: /cognito-callback
+
+# unused SEO tools
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: DataForSeoBot
+User-agent: DotBot
+User-agent: MJ12bot
+Disallow: /

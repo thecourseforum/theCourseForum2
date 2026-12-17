@@ -1,39 +1,54 @@
-"""Django settings for local development and CI.
+"""Django settings for local development and CI."""
 
-GitHub Actions sets GITHUB_ACTIONS=true on the runner; local shells do not.
-"""
+import importlib.util
 
 from .base import *
 
-_ci = os.environ.get("GITHUB_ACTIONS") == "true"
-
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env.str("DB_NAME"),
-        "USER": env.str("DB_USER"),
-        "PASSWORD": env.str("DB_PASSWORD"),
-        "HOST": env.str("DB_HOST"),
-        "PORT": env.int("DB_PORT"),
-    }
-}
-
-STATIC_URL = "/static/"
-STATIC_ROOT = os.path.join(BASE_DIR, "static")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".grok.io", ".lhr.life"]
 
 
-DEBUG = not _ci
+DEBUG = ENVIRONMENT == "local"
 
-# Cachalot uses LocMemCache in dev (no Redis), which is per-process — management
-# commands invalidate a different cache instance than the web server sees.
-CACHALOT_ENABLED = False
+redis_url = env.str("REDIS_URL", default="redis://tcf_valkey:6379/0")
+CACHES = {"default": redis_cache(redis_url, "tcf:dev")}
 
-if not _ci:
+minio_endpoint = env.str("MINIO_ENDPOINT", default="http://tcf-minio:9000")
+STORAGES = {
+    "default": s3_storage(
+        bucket_name=env.str("MINIO_BUCKET", default="tcf-media"),
+        endpoint_url=minio_endpoint,
+        access_key=env.str("MINIO_ACCESS_KEY", default="minioadmin"),
+        secret_key=env.str("MINIO_SECRET_KEY", default="minioadmin"),
+        addressing_style="path",
+        file_overwrite=False,
+    ),
+}
+
+if env.bool("STATIC_MANIFEST", default=False):
+    STORAGES["staticfiles"] = MANIFEST_STATIC_STORAGE
+    STATIC_URL = f"http://{env.str('STATIC_CUSTOM_DOMAIN', default='localhost:8081')}/"
+else:
+    STORAGES["staticfiles"] = {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    }
+    STATIC_URL = "/static/"
+
+# Toolbar only in local mode when the package is installed.
+if ENVIRONMENT == "local" and importlib.util.find_spec("debug_toolbar") is not None:
     INSTALLED_APPS = INSTALLED_APPS + ["debug_toolbar"]
     MIDDLEWARE = (
-        MIDDLEWARE[:2]
+        MIDDLEWARE[:4]
         + ["debug_toolbar.middleware.DebugToolbarMiddleware"]
-        + MIDDLEWARE[2:]
+        + MIDDLEWARE[4:]
     )
-    DEBUG_TOOLBAR_CONFIG = {"SHOW_TOOLBAR_CALLBACK": lambda r: True}
+    DEBUG_TOOLBAR_CONFIG = {
+        "SHOW_TOOLBAR_CALLBACK": lambda r: True,
+        # The toolbar's static-files instrumentation instantiates a subclass
+        # without the S3 storage options, which breaks django-storages.
+        "DISABLE_PANELS": [
+            # Both panels wrap storage/profiling state in ways that do not
+            # work with the local S3-backed static storage or nested requests.
+            "debug_toolbar.panels.staticfiles.StaticFilesPanel",
+            "debug_toolbar.panels.profiling.ProfilingPanel",
+        ],
+    }

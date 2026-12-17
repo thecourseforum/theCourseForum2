@@ -84,7 +84,7 @@ def _handle_course_review_get(request, mode):
     if instructor_id:
         prefill_instructor = get_object_or_404(Instructor, id=instructor_id)
         prefill_semester = semesters.filter(
-            section__instructors=prefill_instructor
+            section__course=course, section__instructors=prefill_instructor
         ).first()
         if prefill_semester:
             instructors_list = list(
