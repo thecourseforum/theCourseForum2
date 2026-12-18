@@ -1,7 +1,10 @@
 locals {
-  db_dump_reader_principal_arns = [
+  db_dump_admin_principal_arns = [
     "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
   ]
+  db_dump_reader_principal_arns = concat(local.db_dump_admin_principal_arns, [
+    "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/tcf-internal-reader"
+  ])
 }
 
 resource "aws_s3_bucket" "db_dumps" {
@@ -126,7 +129,7 @@ resource "aws_s3_bucket_policy" "db_dumps" {
         Resource = "${aws_s3_bucket.db_dumps.arn}/*"
         Condition = {
           ArnNotLike = {
-            "aws:PrincipalArn" = local.db_dump_reader_principal_arns
+            "aws:PrincipalArn" = local.db_dump_admin_principal_arns
           }
         }
       },
