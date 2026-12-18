@@ -2,7 +2,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.74"
+      version = "~> 6.75"
     }
     random = {
       source  = "hashicorp/random"
@@ -18,7 +18,7 @@ terraform {
     }
   }
 
-  required_version = ">= 1.17.2"
+  required_version = ">= 1.17.3"
 
   backend "s3" {
     bucket       = "tcf-terraform-state-099933383052"
