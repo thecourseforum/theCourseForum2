@@ -129,6 +129,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     # "collectfast",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "cachalot",
     "storages",
     "rest_framework",
