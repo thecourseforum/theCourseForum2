@@ -78,9 +78,36 @@ resource "aws_security_group" "rds" {
     security_groups = [aws_security_group.ecs_tasks.id]
   }
 
+  ingress {
+    description     = "PostgreSQL from internal tools"
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.internal_db_client.id]
+  }
+
   tags = {
     Name = "${local.name_prefix}-rds-sg"
   }
+}
+
+resource "aws_security_group" "internal_db_client" {
+  name        = "${local.name_prefix}-internal-db-client-sg"
+  description = "Attached by internal tools that connect to RDS PostgreSQL"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name = "${local.name_prefix}-internal-db-client-sg"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "internal_db_client_to_rds" {
+  security_group_id            = aws_security_group.internal_db_client.id
+  description                  = "PostgreSQL to RDS"
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
+  referenced_security_group_id = aws_security_group.rds.id
 }
 
 # ElastiCache Security Group
