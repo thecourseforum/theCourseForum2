@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 FROM python:3.12-slim-bookworm AS base
 
@@ -20,8 +20,8 @@ FROM base AS dev
 ENV UV_PYTHON_DOWNLOADS=never
 
 # Node 24 from the official image (Debian ships an older major).
-COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node
-COPY --from=node:24-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack 2>/dev/null; \
     ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
@@ -32,10 +32,10 @@ RUN apt-get update && \
     uv sync --frozen --no-install-project --group dev
 
 # Docker CLI (no daemon here; talks to the host daemon over the mounted socket).
-COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker:cli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+COPY --from=docker:cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
 
-COPY --from=amazon/aws-cli:2.37.9 /usr/local/aws-cli /usr/local/aws-cli
+COPY --from=amazon/aws-cli:2.44.1@sha256:376715c9991e3370ee6580edaf4eaf488a4d9a04274b35bd9db76771f9e0d959 /usr/local/aws-cli /usr/local/aws-cli
 RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws && \
     ln -s /usr/local/aws-cli/v2/current/bin/aws_completer /usr/local/bin/aws_completer
 
@@ -57,7 +57,7 @@ FROM scratch AS static-files
 
 COPY --from=static-build /app/staticfiles/ /
 
-FROM caddy:2-alpine AS cdn
+FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS cdn
 
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=static-build /app/staticfiles/ /srv/
