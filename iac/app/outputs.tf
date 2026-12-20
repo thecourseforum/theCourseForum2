@@ -56,6 +56,11 @@ output "db_credentials_secret_arn" {
   sensitive   = true
 }
 
+output "internal_db_client_security_group_id" {
+  description = "Security group internal tools attach to reach RDS"
+  value       = aws_security_group.internal_db_client.id
+}
+
 output "vpc_id" {
   description = "VPC ID"
   value       = aws_vpc.main.id
