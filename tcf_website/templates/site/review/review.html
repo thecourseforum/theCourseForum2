@@ -70,7 +70,8 @@
               data-is-club="{% if is_club %}true{% else %}false{% endif %}"
               data-main-unlocked="{% if review_main_unlocked|default:False %}1{% else %}0{% endif %}"
               data-semesters-url="{% url 'review_semester_options' %}"
-              data-instructors-url="{% url 'review_instructor_options' %}">
+              data-instructors-url="{% url 'review_instructor_options' %}"
+              data-preferred-instructor="{{ prefill_instructor.id|default:'' }}">
             {% csrf_token %}
             {% if is_club %}
                 <input type="hidden"

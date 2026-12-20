@@ -26,7 +26,8 @@
   const courseHint = document.getElementById("review-course-hint");
   const clubHint = document.getElementById("review-club-hint");
   const logisticsSection = document.getElementById("review-logistics-section");
-  let preferredInstructorId = instructorSelect ? instructorSelect.value : "";
+  let preferredInstructorId =
+    instructorSelect?.value || form.dataset.preferredInstructor;
 
   async function fetchJson(url) {
     const res = await fetch(url, {

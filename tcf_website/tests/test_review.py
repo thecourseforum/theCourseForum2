@@ -65,46 +65,49 @@ class NewReviewPrefillTests(TestCase):
             {"course": self.course.id, "instructor": self.instructor2.id},
         )
 
-    def test_instructor_is_preselected(self):
-        response = self.get_form()
-        self.assertEqual(response.context["prefill_semester"], self.older_term)
+    def assert_term_not_selected(self, response, term):
         self.assertContains(
             response,
-            f'<option value="{self.instructor2.id}" selected>No Email</option>',
+            f'<option value="{term.id}">Spring {term.year}</option>',
             html=True,
         )
+
+    def instructor_ids(self, term):
+        response = self.client.get(
+            reverse("review_instructor_options"),
+            {"course": self.course.id, "semester": term.id},
+        )
+        return [i["id"] for i in response.json()["instructors"]]
+
+    def test_semester_is_not_preselected(self):
+        response = self.get_form()
+        self.assert_term_not_selected(response, self.older_term)
+        self.assertEqual(response.context["instructors"], [])
+        self.assertContains(
+            response, f'data-preferred-instructor="{self.instructor2.id}"'
+        )
+
+    def test_semester_is_not_preselected_when_teaching_recent_and_next_term(self):
+        section = Section.objects.create(
+            course=self.course,
+            semester=self.newer_term,
+            sis_section_number=990003,
+        )
+        section.instructors.add(self.instructor2)
+        response = self.get_form()
+        self.assert_term_not_selected(response, self.older_term)
+        self.assert_term_not_selected(response, self.newer_term)
+        self.assertIn(self.instructor2.id, self.instructor_ids(self.older_term))
+        self.assertIn(self.instructor2.id, self.instructor_ids(self.newer_term))
 
     def test_instructors_are_sorted_by_last_name(self):
         zoe = Instructor.objects.create(first_name="Zoe", last_name="Adams")
         amy = Instructor.objects.create(first_name="Amy", last_name="Young")
         section = Section.objects.get(course=self.course, semester=self.older_term)
         section.instructors.add(amy, zoe)
-        expected = [zoe.id, self.instructor2.id, amy.id]
-
-        form = self.get_form()
-        self.assertEqual([i.id for i in form.context["instructors"]], expected)
-
-        options = self.client.get(
-            reverse("review_instructor_options"),
-            {"course": self.course.id, "semester": self.older_term.id},
+        self.assertEqual(
+            self.instructor_ids(self.older_term), [zoe.id, self.instructor2.id, amy.id]
         )
-        self.assertEqual([i["id"] for i in options.json()["instructors"]], expected)
-
-    def test_prefill_ignores_terms_teaching_other_courses(self):
-        Section.objects.create(
-            course=self.course,
-            semester=self.newer_term,
-            sis_section_number=990003,
-        )
-        section = Section.objects.create(
-            course=self.course2,
-            semester=self.newer_term,
-            sis_section_number=990002,
-        )
-        section.instructors.add(self.instructor2)
-        response = self.get_form()
-        self.assertEqual(response.context["prefill_semester"], self.older_term)
-        self.assertIn(self.instructor2, response.context["instructors"])
 
 
 class ReviewDateTests(TestCase):
