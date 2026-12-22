@@ -79,17 +79,8 @@ def _handle_course_review_get(request, mode):
     )
     semesters = semesters_for_course(course)
     prefill_instructor = None
-    prefill_semester = None
-    instructors_list = []
     if instructor_id:
         prefill_instructor = get_object_or_404(Instructor, id=instructor_id)
-        prefill_semester = semesters.filter(
-            section__course=course, section__instructors=prefill_instructor
-        ).first()
-        if prefill_semester:
-            instructors_list = list(
-                instructors_for_course_semester(course.id, prefill_semester.id)
-            )
 
     return render(
         request,
@@ -101,8 +92,7 @@ def _handle_course_review_get(request, mode):
             "club": None,
             "instructor": None,
             "prefill_instructor": prefill_instructor,
-            "prefill_semester": prefill_semester,
-            "instructors": instructors_list,
+            "instructors": [],
             "semesters": semesters,
             "review_main_unlocked": False,
         },
