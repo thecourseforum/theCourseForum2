@@ -13,9 +13,9 @@
 set -euo pipefail
 
 REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
-CLUSTER="${ECS_CLUSTER:-tcf-fargate-cluster}"
-SERVICE="${ECS_SERVICE:-barrett-fogle-love-v1}"
-CONTAINER="${ECS_CONTAINER_NAME:-tcf-container}"
+CLUSTER="${ECS_CLUSTER:-tcf-prod-cluster}"
+SERVICE="${ECS_SERVICE:-tcf-prod-django-service}"
+CONTAINER="${ECS_CONTAINER_NAME:-django-app}"
 USE_DOCKER="${USE_DOCKER:-0}"
 
 TASK_ARN=""
