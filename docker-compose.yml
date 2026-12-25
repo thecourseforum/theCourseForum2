@@ -3,7 +3,7 @@ name: tcf
 services:
   db:
     # Postgres 18.1 to match prod RDS.
-    image: postgres:18.1
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     container_name: tcf_db
     restart: unless-stopped
     environment:
@@ -24,7 +24,7 @@ services:
 
   valkey:
     # ElastiCache in prod runs Valkey 8.2; no such image on Docker Hub yet.
-    image: valkey/valkey:8.1
+    image: valkey/valkey:8.1@sha256:77155c89fcd7fd7a2c129f308630ca0807dc152b913897c7b03e5cfc29197dc0
     container_name: tcf_valkey
     restart: unless-stopped
     healthcheck:
@@ -34,7 +34,7 @@ services:
       retries: 30
 
   minio:
-    image: rustfs/rustfs:1.0.1
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     container_name: tcf-minio
     restart: unless-stopped
     environment:
@@ -53,7 +53,7 @@ services:
       retries: 30
 
   minio-init:
-    image: amazon/aws-cli:2.37.9
+    image: amazon/aws-cli:2.44.6@sha256:e07188145126632ca45119edb68b75d58d1892d208eb5700b3ac669c1f0b5991
     container_name: tcf-minio_init
     depends_on:
       minio:
