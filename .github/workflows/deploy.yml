@@ -14,16 +14,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AWS_REGION: us-east-1
   TF_IN_AUTOMATION: "true"
   DEPLOYER_ROLE_ARN: arn:aws:iam::099933383052:role/tcf-terraform-deployer
   APP_ACCOUNT_ID: "099933383052"
   PLAN_S3_PREFIX: s3://tcf-terraform-state-099933383052/plans/${{ github.run_id }}
-  ECS_SERVICE: tcf-prod-django-service
-  ECS_CLUSTER: tcf-prod-cluster
   ECR_REPO: tcf-prod-app
-  ECR_CONTAINER_NAME: django-app
-  ECS_LOG_GROUP: /ecs/tcf-prod-django
 
 jobs:
   ci:
@@ -73,6 +68,9 @@ jobs:
 
       - name: Check out selected revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Load ECS settings
+        run: cat iac/ecs.env >> "$GITHUB_ENV"
 
       - name: Install Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -162,7 +160,7 @@ jobs:
         run: |
           arn=$(terraform output -raw task_definition_arn)
           image=$(aws ecs describe-task-definition --task-definition "$arn" \
-            | jq -r --arg name "$ECR_CONTAINER_NAME" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image')
+            | jq -r --arg name "$ECS_CONTAINER_NAME" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image')
           if [[ "$image" != *":${IMAGE_TAG}" ]]; then
             echo "Applied task definition $arn uses $image, expected tag ${IMAGE_TAG}"
             exit 1
@@ -226,7 +224,7 @@ jobs:
         with:
           cluster: ${{ env.ECS_CLUSTER }}
           service: ${{ env.ECS_SERVICE }}
-          container: ${{ env.ECR_CONTAINER_NAME }}
+          container: ${{ env.ECS_CONTAINER_NAME }}
           task-definition: ${{ steps.task-def.outputs.arn }}
           log-group: ${{ env.ECS_LOG_GROUP }}
           log-stream-prefix: django
