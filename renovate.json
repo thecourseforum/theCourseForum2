@@ -3,23 +3,45 @@
   "extends": [
     "config:recommended",
     "docker:pinDigests",
-    "helpers:pinGitHubActionDigests",
-    "group:allNonMajor",
-    "schedule:weekly"
+    "helpers:pinGitHubActionDigests"
   ],
   "timezone": "America/New_York",
+  "schedule": ["* * * * 1"],
+  "prHourlyLimit": 0,
   "rangeStrategy": "bump",
   "lockFileMaintenance": {
     "enabled": true,
-    "automerge": true
+    "automerge": true,
+    "schedule": ["* * * * 1"]
   },
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
-      "groupName": "all non-major dependencies",
-      "groupSlug": "all-minor-patch",
       "automerge": true
+    },
+    {
+      "description": "Separate from dev tools so a new lint or type error can't block runtime updates",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["project.dependencies", "requires-python"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "runtime packages"
+    },
+    {
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["dependency-groups"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "dev tools"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "dev tools"
+    },
+    {
+      "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "Docker images and GitHub Actions"
     },
     {
       "description": "Terraform CLI upgrades come as their own PRs, merged by hand after reading the reviewed PR plan",
