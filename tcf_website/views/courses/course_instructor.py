@@ -9,6 +9,7 @@ from django.urls import reverse
 from ...models import (
     CourseInstructorGrade,
     CourseInstructorSemesterGrade,
+    CourseInstructorStats,
     Review,
     ReviewLLMSummary,
     Section,
@@ -67,19 +68,33 @@ def _pair_review_counts(course_id, instructor_id, semester=None):
     return row["num_reviews"], row["num_ratings"]
 
 
-def _pair_aggregate_chart_data(
-    course, instructor, course_id, instructor_id, semester=None
-):
-    """Averages and optional grade breakdown for the instructor page JSON blob.
+def _pair_review_averages_from_stats(stats):
+    """Shape a ``CourseInstructorStats`` row into the JSON-blob average keys."""
+    return {
+        "average_rating": stats.average_rating(),
+        "instructor": stats.average_instructor_rating,
+        "enjoyability": stats.average_enjoyability,
+        "difficulty": stats.average_difficulty,
+        "recommendability": stats.average_recommendability,
+        "hours": stats.average_hours_per_week,
+        "amount_reading": stats.average_amount_reading,
+        "amount_writing": stats.average_amount_writing,
+        "amount_group": stats.average_amount_group,
+        "amount_homework": stats.average_amount_homework,
+    }
 
-    With a semester, ratings and grades cover only that semester; otherwise all time.
+
+def _pair_review_averages_live(course_id, instructor_id, semester=None):
+    """Live per-request aggregate of the pair's review averages (fallback path).
+
+    With a semester, averages cover only that semester; otherwise all time.
     """
     reviews = Review.objects.filter(
         course=course_id, instructor=instructor_id, hidden=False
     )
     if semester is not None:
         reviews = reviews.filter(semester=semester)
-    data = reviews.aggregate(
+    return reviews.aggregate(
         average_rating=(
             Avg("instructor_rating") + Avg("enjoyability") + Avg("recommendability")
         )
@@ -94,6 +109,30 @@ def _pair_aggregate_chart_data(
         amount_group=Avg("amount_group"),
         amount_homework=Avg("amount_homework"),
     )
+
+
+def _pair_aggregate_chart_data(
+    course, instructor, course_id, instructor_id, semester=None
+):
+    """Averages and optional grade breakdown for the instructor page JSON blob.
+
+    Review-derived averages are read from the denormalized ``CourseInstructorStats``
+    row (issue #982) for the all-time view, falling back to a live aggregate when no
+    stats row exists. A specific semester is always aggregated live, since the stored
+    row only covers all time. With a semester, ratings and grades cover only that
+    semester; otherwise all time.
+    """
+    stats = (
+        CourseInstructorStats.objects.filter(
+            course_id=course_id, instructor_id=instructor_id
+        ).first()
+        if semester is None
+        else None
+    )
+    if stats is not None:
+        data = _pair_review_averages_from_stats(stats)
+    else:
+        data = _pair_review_averages_live(course_id, instructor_id, semester)
     # Pass raw floats to JS; each display call (toFixed) rounds to the needed precision.
     # Pre-rounding here would cause double-rounding divergence from Django's floatformat.
 
