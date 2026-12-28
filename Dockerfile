@@ -46,12 +46,10 @@ RUN grep -q 'tcf-dev-bashrc' /root/.bashrc || echo '. /root/tcf-dev-bashrc' >> /
 
 FROM base AS static-build
 
-COPY manage.py ./
-COPY tcf_core ./tcf_core
-COPY tcf_website ./tcf_website
-RUN DJANGO_SETTINGS_MODULE=tcf_core.settings.dev TCF_ENV=ci STATIC_MANIFEST=true \
-    SECRET_KEY=collectstatic DB_NAME=x DB_USER=x DB_PASSWORD=x DB_HOST=x DB_PORT=5432 \
-    python manage.py collectstatic --noinput
+COPY tcf_core/settings/collectstatic.py ./tcf_core/settings/
+COPY tcf_website/static ./tcf_website/static
+RUN DJANGO_SETTINGS_MODULE=tcf_core.settings.collectstatic \
+    python -m django collectstatic --noinput
 
 FROM scratch AS static-files
 
