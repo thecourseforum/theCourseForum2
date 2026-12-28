@@ -7,10 +7,12 @@
 
 set -euo pipefail
 
-REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
-CLUSTER="${ECS_CLUSTER:-tcf-prod-cluster}"
-SERVICE="${ECS_SERVICE:-tcf-prod-django-service}"
-CONTAINER="${ECS_CONTAINER_NAME:-django-app}"
+ECS_ENV="$(dirname "${BASH_SOURCE[0]}")/../iac/ecs.env"
+ecs_default() { sed -n "s/^$1=//p" "$ECS_ENV"; }
+REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(ecs_default AWS_REGION)}}"
+CLUSTER="${ECS_CLUSTER:-$(ecs_default ECS_CLUSTER)}"
+SERVICE="${ECS_SERVICE:-$(ecs_default ECS_SERVICE)}"
+CONTAINER="${ECS_CONTAINER_NAME:-$(ecs_default ECS_CONTAINER_NAME)}"
 
 if [[ $# -lt 1 ]]; then
   echo "usage: $0 <command> [args...]" >&2

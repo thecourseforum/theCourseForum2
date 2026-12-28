@@ -12,10 +12,12 @@
 
 set -euo pipefail
 
-REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
-CLUSTER="${ECS_CLUSTER:-tcf-fargate-cluster}"
-SERVICE="${ECS_SERVICE:-barrett-fogle-love-v1}"
-CONTAINER="${ECS_CONTAINER_NAME:-tcf-container}"
+ECS_ENV="$(dirname "${BASH_SOURCE[0]}")/../iac/ecs.env"
+ecs_default() { sed -n "s/^$1=//p" "$ECS_ENV"; }
+REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(ecs_default AWS_REGION)}}"
+CLUSTER="${ECS_CLUSTER:-$(ecs_default ECS_CLUSTER)}"
+SERVICE="${ECS_SERVICE:-$(ecs_default ECS_SERVICE)}"
+CONTAINER="${ECS_CONTAINER_NAME:-$(ecs_default ECS_CONTAINER_NAME)}"
 USE_DOCKER="${USE_DOCKER:-0}"
 
 TASK_ARN=""
