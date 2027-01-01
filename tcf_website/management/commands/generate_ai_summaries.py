@@ -4,9 +4,11 @@ Generate AI review summaries for course–instructor pairs via Amazon Bedrock.
 Usage:
     python manage.py generate_ai_summaries --limit 5 --missing-only
     python manage.py generate_ai_summaries --semester 2024_spring --dry-run
+    python manage.py generate_ai_summaries --course "CS 2100" --instructor Smith
     python manage.py generate_ai_summaries --model us.amazon.nova-pro-v1:0
 """
 
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -27,6 +29,7 @@ TIMEOUT = 60
 MAX_REVIEW_CHARS = 1000
 MIN_REVIEW_COUNT = 5  # minimum number of reviews to create summary
 MAX_REVIEW_COUNT = 50  # maximum number of reviews to include in the prompt
+REVIEW_WINDOW_YEARS = 5  # calendar years of reviews to use, including this year
 WORKERS = 20
 MAX_SUMMARY_TOKENS = 512
 
@@ -42,6 +45,16 @@ def create_client():
             max_pool_connections=WORKERS,
             retries={"mode": "adaptive", "total_max_attempts": 5},
         ),
+    )
+
+
+def _eligible_reviews():
+    """Visible, non-toxic reviews with text from the last REVIEW_WINDOW_YEARS years."""
+    first_year = datetime.now().year - REVIEW_WINDOW_YEARS + 1
+    return Review.objects.exclude(text="").filter(
+        hidden=False,
+        toxicity_rating__lt=settings.TOXICITY_THRESHOLD,
+        semester__year__gte=first_year,
     )
 
 
@@ -66,6 +79,22 @@ def _resolve_semester(raw):
         raise CommandError(f"Unknown semester: {raw}") from exc
 
 
+def _resolve_course(raw):
+    """Return matching Course queryset for e.g. "CS 2100", or None if raw is None."""
+    if raw is None:
+        return None
+    match = re.fullmatch(r"\s*([A-Za-z]+)[\s_-]*(\d{4})\s*", raw)
+    if not match:
+        raise CommandError('--course must look like "CS 2100"')
+    mnemonic, number = match.groups()
+    courses = Course.objects.filter(
+        subdepartment__mnemonic__iexact=mnemonic, number=int(number)
+    )
+    if not courses.exists():
+        raise CommandError(f"Unknown course: {raw}")
+    return courses
+
+
 def _build_messages(course, instructor, reviews):
     bullets = []
     for r in reviews:
@@ -80,8 +109,12 @@ def _build_messages(course, instructor, reviews):
             "text": (
                 "You summarize university course reviews into clear, honest guidance. "
                 "Write 3-5 sentences. Do not use headings or bullet points. "
-                "Do not restate the course or instructor name. Do not invent details."
-                "Match the tone and style of the reviews. Get straight to the point."
+                "Do not restate the course or instructor name. Do not invent details. "
+                "Match the tone and style of the reviews. Get straight to the point. "
+                "Reviews are listed newest first. Give the most weight to the most "
+                "recent years. When older and newer reviews disagree, follow the newer "
+                "ones. Mention an older point only if newer reviews support it or do "
+                "not address it. "
                 f"Today's date is {datetime.now().strftime('%B %d, %Y')}."
             ),
         }
@@ -126,10 +159,10 @@ def summarize_one(client, row, model_id, dry_run):
             )
 
         reviews = list(
-            Review.objects.filter(course=course, instructor=instructor)
-            .exclude(text="")
-            .filter(hidden=False, toxicity_rating__lt=settings.TOXICITY_THRESHOLD)
-            .order_by("-created")[:MAX_REVIEW_COUNT]
+            _eligible_reviews()
+            .filter(course=course, instructor=instructor)
+            .select_related("semester")
+            .order_by("-semester__number", "-created")[:MAX_REVIEW_COUNT]
         )
         system, messages = _build_messages(course, instructor, reviews)
 
@@ -199,6 +232,16 @@ class Command(BaseCommand):
             help=(
                 "Only pairs that taught this term (format: <year>_<season>, e.g. 2024_spring)"
             ),
+        )
+        parser.add_argument(
+            "--course",
+            default=None,
+            help='Only this course, e.g. "CS 2100"',
+        )
+        parser.add_argument(
+            "--instructor",
+            default=None,
+            help="Only instructors whose last name matches (case-insensitive)",
         )
         parser.add_argument(
             "--dry-run",
@@ -276,9 +319,12 @@ class Command(BaseCommand):
 
     def _get_pairs(self, options):
         semester = _resolve_semester(options["semester"])
-        qs = Review.objects.exclude(text="").filter(
-            hidden=False, toxicity_rating__lt=settings.TOXICITY_THRESHOLD
-        )
+        courses = _resolve_course(options["course"])
+        qs = _eligible_reviews()
+        if courses is not None:
+            qs = qs.filter(course__in=courses)
+        if options["instructor"]:
+            qs = qs.filter(instructor__last_name__iexact=options["instructor"].strip())
         if semester is not None:
             qs = qs.filter(
                 course__section__semester=semester,
