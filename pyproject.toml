@@ -25,19 +25,19 @@ dependencies = [
 [dependency-groups]
 dev = [
     { include-group = "lint" },
-    "coverage[toml]>=7.3.3",
+    "coverage[toml]>=7.18.1",
     "django-debug-toolbar>=9.0.0,<10",
-    "django-stubs>=6.1.3,<7",
+    "django-stubs>=6.1.4,<7",
     "djangorestframework-stubs>=3.18.2,<4",
-    "prek>=0.5.2",
-    "ty>=0.0.27",
-    "types-requests>=2.31.0",
-    "types-tqdm>=4.66.0",
-    "websocket-client>=1.9.0,<2",
+    "prek>=0.6.2",
+    "ty>=0.0.115",
+    "types-requests>=2.33.0.20261030",
+    "types-tqdm>=4.70.0.20261227",
+    "websocket-client>=1.9.2,<2",
 ]
 lint = [
-    "djlint>=1.46.4,<2",
-    "ruff>=0.9.0",
+    "djlint>=1.55.2,<2",
+    "ruff>=0.17.8",
 ]
 
 [tool.uv]
